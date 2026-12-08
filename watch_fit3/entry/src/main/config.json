@@ -4,7 +4,7 @@
     "vendor": "abashkin",
     "version": {
       "code": 0,
-      "name": "0.2.1"
+      "name": "0.2.2"
     }
   },
   "deviceConfig": {},
@@ -40,7 +40,12 @@
     ],
     "reqPermissions": [
       {
-        "name": "ohos.permission.VIBRATE"
+        "name": "ohos.permission.VIBRATE",
+        "reason": "$string:vibration_reason",
+        "usedScene": {
+          "ability": ["default"],
+          "when": "inuse"
+        }
       }
     ],
     "metaData": {

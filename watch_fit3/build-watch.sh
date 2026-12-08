@@ -12,7 +12,8 @@ python3 ../android_uspevator/configure-watch.py --watch entry/src/main/js/defaul
 ohpm install --all
 hvigorw assembleApp --mode project -p product=default -p buildMode=release --no-daemon --accept-license
 mkdir -p dist
-cp build/outputs/default/*-unsigned.app dist/Uspevator-Fit3-0.2.1.app
-python3 scripts/clean_config_in_app.py dist/Uspevator-Fit3-0.2.1.app
-python3 scripts/check_package.py dist/Uspevator-Fit3-0.2.1.app dist/Uspevator-Fit3-0.2.1-unsigned.hap
-bash scripts/test_snapshot.sh dist/Uspevator-Fit3-0.2.1-unsigned.hap
+output=dist/Uspevator-Fit3-0.2.2
+cp build/outputs/default/*-unsigned.app "$output.app"
+python3 scripts/clean_config_in_app.py "$output.app"
+python3 scripts/check_package.py "$output.app" "$output-unsigned.hap"
+bash scripts/test_snapshot.sh "$output-unsigned.hap"

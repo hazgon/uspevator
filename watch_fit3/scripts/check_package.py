@@ -33,6 +33,7 @@ with zipfile.ZipFile(app_path) as outer:
         a = config["app"]
         m = config["module"]
         ability = m["abilities"][0]
+        vibration = next((p for p in m.get("reqPermissions", []) if p.get("name") == "ohos.permission.VIBRATE"), {})
         js_prefix = "assets/js/" + ability["srcPath"] + "/"
         manifest = json.loads(hap.read(js_prefix + "manifest.json"))
         pack_info = json.loads(outer.read("pack.info"))
@@ -41,9 +42,11 @@ with zipfile.ZipFile(app_path) as outer:
             "Lite Wearable": m["deviceType"] == ["liteWearable"],
             "compatible API": a["apiVersion"]["compatible"] == 8,
             "target API": a["apiVersion"]["target"] == 8,
-            "version": a["version"] == {"code": 0, "name": "0.2.1"},
+            "version": a["version"] == {"code": 0, "name": "0.2.2"},
             "empty deviceConfig": config["deviceConfig"] == {},
-            "vibration permission": any(i["name"] == "ohos.permission.VIBRATE" for i in m["reqPermissions"]),
+            "Lite installer vibration permission": vibration.get("reason") == "$string:vibration_reason"
+                and vibration.get("reasonId", 0) > 0
+                and vibration.get("usedScene") == {"ability": [ability["name"]], "when": "inuse"},
             "Android signing identity": m["metaData"]["customizeData"][0]["value"] == "ru.uspevator.app:F914F8E195A980FF7E97C33EE195860F7482C9F03F4BCEC81F8BA90381AC8E02",
             "three signal recordings": all(any(path.endswith("/"+tone+".mp3") for path in names) for tone in ("pulse","warning","continuous")),
             "launch and plan pages": m["js"][0]["pages"] == ["pages/index/index", "pages/plan/plan"],
