@@ -88,6 +88,9 @@ final class PlanNotification {
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setOnlyAlertOnce(true).setOngoing(true).setShowWhen(false)
             .setContentIntent(PlanWidget.open(context, SURFACE, null, null));
+        if (PlanStore.preferences(context).getBoolean(WatchLink.ENABLED, false) && (plan==null || !plan.active())) {
+            builder.setContentText(localized.getString(R.string.watch_listening));
+        }
         if (!expanded) {
             if (plan != null && plan.active()) {
                 builder.addAction(new Notification.Action.Builder(null, localized.getString(paused ? R.string.resume : R.string.pause),

@@ -195,6 +195,10 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         deliverActions();
     }
 
+    void queueWatchForm(String form, String token) {
+        if (PlanWidget.isForm(form)) {pendingForm = form; pendingToken = token.isEmpty() ? null : token;}
+    }
+
     private void readWidgetForm(Intent intent) {
         String form = intent.getStringExtra(PlanWidget.FORM);
         pendingForm = PlanWidget.isForm(form) ? form : null;
@@ -204,6 +208,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        WatchLink.takeForm(this);
         web.onResume();
         if (shadeSettingsPending) {
             shadeSettingsPending = false;
@@ -244,6 +249,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
     }
 
     @Override public void onSharedPreferenceChanged(SharedPreferences preferences, String key) {
+        if (WatchLink.FORM.equals(key) && resumed && web != null) { WatchLink.takeForm(this); deliverActions(); }
         if (PlanStore.THEME.equals(key) && web != null) applyWindowTheme();
         if (PlanStore.PLAN_KEY.equals(key) || PlanStore.THEME.equals(key) || PlanStore.SHADE_TIMER.equals(key)) refresh();
         if (PlanStore.PLAN_KEY.equals(key) || PlanStore.KEEP_SCREEN.equals(key)) updateKeepScreen();
@@ -468,6 +474,9 @@ public final class MainActivity extends Activity implements SharedPreferences.On
             return restored;
         }
 
+        @JavascriptInterface public void watchSettings() {
+            main.post(() -> startActivity(new Intent(MainActivity.this, WatchSettings.class)));
+        }
         @JavascriptInterface public boolean keepScreen() { return prefs.getBoolean(PlanStore.KEEP_SCREEN, true); }
 
         @JavascriptInterface public void setKeepScreen(boolean enabled) {

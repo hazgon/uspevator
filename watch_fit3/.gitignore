@@ -1,0 +1,12 @@
+build/
+entry/build/
+.hvigor/
+oh_modules/
+*.p7b
+*.pem
+*.p12
+*.pfx
+*.key
+local.properties
+
+dist/

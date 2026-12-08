@@ -1,15 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="ru.uspevator.app" android:versionCode="11" android:versionName="3.2.3">
+    package="ru.uspevator.app" android:versionCode="12" android:versionName="3.3.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <queries><package android:name="com.huawei.health"/></queries>
     <application android:label="@string/app_name" android:icon="@drawable/app_icon"
         android:theme="@style/AppTheme" android:allowBackup="false" android:supportsRtl="true"
         android:usesCleartextTraffic="false">
+        <!-- WEAR_APP_ID -->
+        <meta-data android:name="com.huawei.wearengine.sdk.api_level" android:value="13"/>
+        <activity android:name="com.huawei.wearengine.ClientHubActivity" android:exported="false"
+            android:configChanges="fontScale|uiMode" android:excludeFromRecents="true" android:theme="@android:style/Theme.Light.Panel"/>
+        <activity android:name=".WatchSettings" android:exported="false"/>
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
             android:configChanges="screenSize|orientation|keyboardHidden|uiMode" android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -27,7 +33,7 @@
         <service android:name=".TimerService" android:exported="false"
             android:foregroundServiceType="mediaPlayback|specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Update the active plan forecast and buffer on the home screen and in the optional notification"/>
+                android:value="Update the plan on the widget and notification, and receive user-enabled paired Huawei watch commands including starting a saved plan"/>
         </service>
     </application>
 </manifest>

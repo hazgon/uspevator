@@ -1,0 +1,48 @@
+<div class="screen">
+  <div class="page" if="{{ !settings }}">
+    <div class="row head">
+      <text class="link">{{ status }}</text>
+      <text class="tool undo" if="{{ undo && normal }}" @click="undoTask">Вернуть</text>
+      <text class="tool" if="{{ normal }}" @click="openSettings">{{ settingsLabel }}</text>
+      <text class="tool" if="{{ locked }}">Замок</text>
+    </div>
+    <text class="context" if="{{ !confirm }}">{{ context }}</text>
+    <div class="row" if="{{ confirm }}"><div class="wide confirm" @click="confirmUnlock"><text class="label">Подтвердить</text></div></div>
+    <text class="title">{{ title }}</text>
+    <div class="row clocks" if="{{ active }}">
+      <div class="clock"><text class="caption">Оптимистично</text><text class="digit">{{ base }}</text></div>
+      <div class="clock"><text class="caption">С запасом</text><text class="digit">{{ safe }}</text></div>
+    </div>
+    <div class="riskBox" if="{{ active }}">
+      <text class="caption">Буфер · {{ risk }}</text>
+      <div class="track"><div class="zone green"></div><div class="zone yellow"></div><div class="zone red"></div></div>
+      <div class="track marker"><div class="space" style="width: {{ bufferWidth }}px;"></div><div class="point"></div></div>
+    </div>
+    <text class="meta" @click="estimate">{{ finishText }}</text>
+    <text class="meta">{{ promised }}</text>
+    <div class="controls" if="{{ normal && can }}">
+      <div class="row" if="{{ active }}">
+        <div class="button primary" @click="finish"><text class="label ink">Готово</text></div>
+        <div class="button secondary" if="{{ skip }}" @click="skipTask"><text class="label">Пропустить</text></div>
+      </div>
+      <div class="wide quiet" if="{{ active }}" @click="pause"><text class="label">{{ pauseLabel }}</text></div>
+      <div class="wide primary" if="{{ ready }}" @click="start"><text class="label ink">Начать</text></div>
+      <div class="wide primary" if="{{ empty }}" @click="add"><text class="label ink">Добавить задачу</text></div>
+      <div class="wide quiet" if="{{ empty }}" @click="template"><text class="label">Выбрать шаблон</text></div>
+      <div class="wide primary" if="{{ done }}" @click="repeat"><text class="label ink">Повторить</text></div>
+      <div class="wide quiet" if="{{ done }}" @click="newList"><text class="label">Новый список</text></div>
+    </div>
+    <div class="wide quiet" if="{{ locked }}" @click="unlock"><text class="label">{{ unlockBottom }}</text></div>
+    <text class="note">{{ note }}</text>
+  </div>
+  <div class="page" if="{{ settings }}">
+    <text class="context">Успеватор · Watch Fit 3</text>
+    <text class="title">Настройки</text>
+    <div class="wide secondary" @click="sound"><text class="label">{{ soundText }}</text></div>
+    <div class="wide secondary" @click="vibration"><text class="label">{{ vibText }}</text></div>
+    <div class="wide quiet" @click="test"><text class="label">Проверить сигнал</text></div>
+    <div class="wide quiet" @click="lock"><text class="label">Блокировать касания</text></div>
+    <div class="wide quiet" @click="back"><text class="label">Назад к плану</text></div>
+    <text class="note">{{ note }}</text>
+  </div>
+</div>

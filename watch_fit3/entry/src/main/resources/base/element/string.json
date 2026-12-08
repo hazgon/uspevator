@@ -1,0 +1,12 @@
+{
+  "string": [
+    {
+      "name": "MainAbility_desc",
+      "value": "Таймер плана и общий запас времени"
+    },
+    {
+      "name": "MainAbility_label",
+      "value": "Успеватор"
+    }
+  ]
+}

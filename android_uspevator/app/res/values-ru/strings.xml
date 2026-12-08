@@ -73,4 +73,5 @@
     <string name="file_save_failed">Не удалось сохранить файл.</string>
     <string name="signal_start_failed">Android не запустил сигнал таймера.</string>
     <string name="pin_widget_hint">Добавьте Успеватор через меню виджетов рабочего стола.</string>
+    <string name="watch_listening">Приём команд часов включён</string>
 </resources>

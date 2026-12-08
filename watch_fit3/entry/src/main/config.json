@@ -1,0 +1,55 @@
+{
+  "app": {
+    "bundleName": "su.abashkin.uspevator",
+    "vendor": "abashkin",
+    "version": {
+      "code": 2,
+      "name": "0.2.0"
+    }
+  },
+  "deviceConfig": {},
+  "module": {
+    "deviceType": [
+      "liteWearable"
+    ],
+    "distro": {
+      "deliveryWithInstall": true,
+      "moduleName": "entry",
+      "moduleType": "entry"
+    },
+    "abilities": [
+      {
+        "name": "default",
+        "srcLanguage": "js",
+        "srcPath": "default",
+        "icon": "$media:icon",
+        "description": "$string:MainAbility_desc",
+        "label": "$string:MainAbility_label",
+        "type": "page",
+        "visible": true
+      }
+    ],
+    "js": [
+      {
+        "pages": [
+          "pages/index/index"
+        ],
+        "name": "default"
+      }
+    ],
+    "reqPermissions": [
+      {
+        "name": "ohos.permission.VIBRATE"
+      }
+    ],
+    "metaData": {
+      "customizeData": [
+        {
+          "name": "supportLists",
+          "value": "ru.uspevator.app:F914F8E195A980FF7E97C33EE195860F7482C9F03F4BCEC81F8BA90381AC8E02",
+          "extra": ""
+        }
+      ]
+    }
+  }
+}

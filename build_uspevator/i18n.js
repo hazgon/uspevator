@@ -17,6 +17,7 @@ const ENGLISH = {
   "Экран, виджет и уведомления": "Screen, widget and notifications",
   "Не гасить экран": "Keep screen on",
   "Таймер в шторке": "Timer in notifications",
+  "Часы Huawei": "Huawei watch",
   "Добавить виджет": "Add widget",
   "Громкость сигнала": "Alert volume",
   "Шаблоны": "Templates",

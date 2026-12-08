@@ -15,12 +15,20 @@ signing="$base/signing"
 mkdir -p "$work"/{gen,classes,dex} "$base/app/assets"
 python3 build_uspevator/build.py
 node "$base/prepare-assets.cjs"
+python3 "$base/fetch-wear-sdk.py"
+wear="$base/tooling/wear"
+manifest="$base/app/AndroidManifest.xml"
+if [[ -n "${HUAWEI_WEAR_APP_ID:-}" ]]; then
+  [[ "$HUAWEI_WEAR_APP_ID" =~ ^[0-9]+$ ]] || { echo "Invalid Huawei App ID" >&2; exit 1; }
+  sed "s@<!-- WEAR_APP_ID -->@<meta-data android:name=\"com.huawei.hms.client.appid\" android:value=\"$HUAWEI_WEAR_APP_ID\"/>@" "$manifest" > "$work/AndroidManifest.xml"
+  manifest="$work/AndroidManifest.xml"
+fi
 "$sdk/aapt2" compile --dir "$base/app/res" -o "$work/res.zip"
-"$sdk/aapt2" link -I "$platform" --manifest "$base/app/AndroidManifest.xml" --java "$work/gen" \
+"$sdk/aapt2" link -I "$platform" --manifest "$manifest" --java "$work/gen" \
   -A "$base/app/assets" -o "$work/resources.apk" "$work/res.zip"
 mapfile -t java_sources < <(find "$base/app/src" "$work/gen" -name '*.java' -type f)
 java -jar "$base/tooling/ecj.jar" -1.8 -nowarn -proc:none -encoding UTF-8 \
-  -classpath "$platform" -d "$work/classes" "${java_sources[@]}"
+  -classpath "$platform:$wear/wearengine.jar:$wear/tasks.jar" -d "$work/classes" "${java_sources[@]}"
 python3 - "$work" <<'PY'
 from pathlib import Path
 import sys, zipfile
@@ -29,7 +37,7 @@ with zipfile.ZipFile(root/'classes.jar','w',zipfile.ZIP_DEFLATED) as z:
  for path in sorted((root/'classes').rglob('*.class')):
   z.write(path,path.relative_to(root/'classes'))
 PY
-"$sdk/d8" --min-api 26 --lib "$platform" --output "$work/dex" "$work/classes.jar"
+"$sdk/d8" --min-api 26 --lib "$platform" --output "$work/dex" "$work/classes.jar" "$wear/wearengine.jar" "$wear/tasks.jar"
 python3 - "$work" <<'PY'
 from pathlib import Path
 import shutil, sys, zipfile

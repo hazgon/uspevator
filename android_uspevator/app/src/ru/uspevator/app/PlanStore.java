@@ -6,6 +6,7 @@ import android.os.SystemClock;
 import android.util.Log;
 
 import org.json.JSONException;
+import org.json.JSONArray;
 
 import java.util.Objects;
 
@@ -18,6 +19,8 @@ final class PlanStore {
     private static PlanState cachedPlan;
     private static String undoBefore, undoExpected;
     private static long undoUntil, finishAfter;
+    static final String REVISION = "plan_revision";
+    private static final String WATCH_RECEIPTS = "watch_receipts";
 
     private PlanStore() {}
 
@@ -89,8 +92,58 @@ final class PlanStore {
     }
 
     private static boolean save(SharedPreferences prefs, String before, String next, boolean finish) {
-        if (!prefs.edit().putString(PLAN_KEY, next).commit()) {
-            prefs.edit().putString(PLAN_KEY, before).commit();
+        return save(prefs, before, next, finish, null);
+    }
+
+    static synchronized long undoRemaining(Context context) {
+        return canUndoFinish(read(context)) ? Math.max(0, undoUntil - SystemClock.elapsedRealtime()) : 0;
+    }
+
+    static synchronized boolean watchReceipt(Context context, String id) throws JSONException {
+        if (id.isEmpty()) return false;
+        JSONArray receipts = new JSONArray(preferences(context).getString(WATCH_RECEIPTS, "[]"));
+        for (int i = 0; i < receipts.length(); i++) if (id.equals(receipts.optString(i))) return true;
+        return false;
+    }
+
+    static synchronized String fromWatch(Context context, long revision, String token, String action, String id) throws JSONException {
+        SharedPreferences prefs = preferences(context);
+        if (watchReceipt(context, id)) return "ok";
+        PlanState plan = readPlan(context);
+        String currentToken = plan == null ? "" : plan.token;
+        if (revision != prefs.getLong(REVISION, 0) || !currentToken.equals(token)) return "stale";
+        if (plan == null) return "unavailable";
+        String before = read(context);
+        boolean finish = "finish".equals(action);
+        String next;
+        if ("undo".equals(action)) {
+            if (!canUndoFinish(before)) return "expired";
+            next = undoBefore;
+        } else {
+            if (finish && SystemClock.elapsedRealtime() < finishAfter) return "busy";
+            if ("resume".equals(action)) {
+                if (!PlanState.PAUSED.equals(plan.phase())) return "stale";
+                action = "start";
+            } else if ("start".equals(action) && !PlanState.IDLE.equals(plan.phase())) return "stale";
+            else if (!("start".equals(action) || finish || "pause".equals(action) || "skip".equals(action) || "repeat".equals(action)))
+                return "unavailable";
+            // The cached plan is shared with the Android UI. Mutate a private copy.
+            PlanState change = PlanState.parse(before);
+            if (!change.apply(action, System.currentTimeMillis())) return "unavailable";
+            next = change.serialize();
+        }
+        JSONArray journal = new JSONArray(prefs.getString(WATCH_RECEIPTS, "[]"));
+        if (journal.length() >= 24) journal.remove(0);
+        return save(prefs, before, next, finish, journal.put(id).toString()) ? "ok" : "error";
+    }
+
+    private static boolean save(SharedPreferences prefs, String before, String next, boolean finish, String receipts) {
+        long rev = prefs.getLong(REVISION, 0);
+        String oldReceipts = prefs.getString(WATCH_RECEIPTS, "[]");
+        SharedPreferences.Editor change = prefs.edit().putString(PLAN_KEY, next).putLong(REVISION, rev + 1);
+        if (receipts != null) change.putString(WATCH_RECEIPTS, receipts);
+        if (!change.commit()) {
+            prefs.edit().putString(PLAN_KEY, before).putLong(REVISION, rev).putString(WATCH_RECEIPTS, oldReceipts).commit();
             Log.e("Uspevator", "Could not save plan");
             return false;
         }

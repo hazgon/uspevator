@@ -29,6 +29,7 @@ public final class TimerService extends Service {
     private final BroadcastReceiver screen = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) { updateWidgets(); }
     };
+    private WatchLink watch;
     private PowerManager power;
     private PowerManager.WakeLock wakeLock;
     private long previewUntil;
@@ -40,7 +41,8 @@ public final class TimerService extends Service {
             return;
         }
         PlanState plan = PlanStore.readPlan(context);
-        boolean needed = plan != null && ((plan.running() && plan.sound()) || activeDisplays(context, plan));
+        boolean needed = PlanStore.preferences(context).getBoolean(WatchLink.ENABLED, false)
+            || (plan != null && ((plan.running() && plan.sound()) || activeDisplays(context, plan)));
         if (needed && userInitiated && start(context, false)) return;
         PlanNotification.syncStandalone(context, plan);
     }
@@ -101,7 +103,8 @@ public final class TimerService extends Service {
     private void reconcileNow(boolean startPreview) {
         PlanState plan = PlanStore.readPlan(this);
         boolean audio = plan != null && plan.running() && plan.sound();
-        boolean displays = plan != null && activeDisplays(this, plan);
+        boolean displays = PlanStore.preferences(this).getBoolean(WatchLink.ENABLED, false)
+            || (plan != null && activeDisplays(this, plan));
         boolean previewing = startPreview || previewUntil > SystemClock.elapsedRealtime();
         if (!audio && !displays && !previewing) {
             // An already queued startForegroundService call must be acknowledged.
@@ -116,6 +119,12 @@ public final class TimerService extends Service {
             return;
         }
         enterForeground(plan, audio || previewing, displays);
+        if (PlanStore.preferences(this).getBoolean(WatchLink.ENABLED, false)) {
+            if (watch == null) watch = new WatchLink(this);
+            watch.reconcile();
+        } else if (watch != null) {
+            watch.close(); watch = null;
+        }
         player.setVolume(PlanStore.preferences(this).getInt(PlanStore.SIGNAL_VOLUME, PlanStore.DEFAULT_VOLUME));
         if ((audio || previewing) && !wakeLock.isHeld()) wakeLock.acquire();
         if (!audio && !previewing && wakeLock.isHeld()) wakeLock.release();
@@ -192,6 +201,7 @@ public final class TimerService extends Service {
 
     @Override public void onDestroy() {
         if (instance == this) instance = null;
+        if (watch != null) watch.close();
         unregisterReceiver(screen);
         handler.removeCallbacksAndMessages(null);
         stopPlayback();

@@ -22,3 +22,7 @@ bash android_uspevator/build.sh
 ```
 
 Команда соберёт неподписанный `android_uspevator/out/aligned.apk`. Для установки подпиши его своим ключом с помощью `apksigner`.
+
+## Huawei Watch Fit 3
+
+Подключение Wear Engine, подпись, команды сборки и проверка на часах описаны в [руководстве Fit 3](watch_fit3/README.md).

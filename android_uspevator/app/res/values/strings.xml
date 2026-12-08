@@ -73,4 +73,5 @@
     <string name="file_save_failed">Could not save the file.</string>
     <string name="signal_start_failed">Android could not start the timer alert.</string>
     <string name="pin_widget_hint">Add Uspevator from the home screen widget menu.</string>
+    <string name="watch_listening">Listening for watch commands</string>
 </resources>

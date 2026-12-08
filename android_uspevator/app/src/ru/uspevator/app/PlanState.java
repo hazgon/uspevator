@@ -16,7 +16,8 @@ final class PlanState {
     static final String IDLE = "idle", RUNNING = "running", PAUSED = "paused", DONE = "done";
     private static final long MAX_DATE = 8_640_000_000_000_000L;
     private static final int HISTORY_LIMIT = 180;
-    private final JSONObject json, timer, window, settings;
+    private final JSONObject json, settings;
+    private JSONObject timer, window;
     private final JSONArray tasks;
     final String token;
 
@@ -48,7 +49,7 @@ final class PlanState {
         }
     }
 
-    private static String fingerprint(String text) {
+    static String fingerprint(String text) {
         try {
             byte[] bytes = MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
             char[] hex = "0123456789abcdef".toCharArray();
@@ -251,9 +252,39 @@ final class PlanState {
             case "pause": return pause(now);
             case "finish": return advance(now, false);
             case "skip": return advance(now, true);
+            case "repeat": return repeat();
             case "sound": settings.put("sound", !sound()); return true;
             default: return false;
         }
+    }
+
+    // Same transition as Timer.repeatPlan in build_uspevator/core.js.
+    private boolean repeat() throws JSONException {
+        if (!DONE.equals(phase())) return false;
+        long start = timer.getLong("startedAt");
+        long promise = start + timer.getLong("baselineMs") + timer.getLong("bufferMs");
+        JSONArray history = json.optJSONArray("pastRuns");
+        if (history == null) history = new JSONArray();
+        JSONArray times = new JSONArray();
+        for (int i = 0; i < tasks.length(); i++) {
+            JSONObject item = tasks.getJSONObject(i);
+            times.put(new JSONObject().put("name", item.getString("name")).put("workedMs", item.getLong("workedMs"))
+                .put("excluded", item.optBoolean("excluded")));
+            tasks.put(i, new JSONObject().put("id", item.getString("id"))
+                .put("name", item.getString("name").trim()).put("minTime", item.get("minTime")).put("maxTime", item.get("maxTime"))
+                .put("firstStep", item.optString("firstStep", "").trim()).put("done", false)
+                .put("workedMs", 0).put("referenceMs", 0).put("remainingMs", JSONObject.NULL));
+        }
+        history.put(new JSONObject().put("startedAt", start).put("finishedAt", timer.getLong("finishedAt"))
+            .put("protectedFinish", validDate(promise) ? Long.valueOf(promise) : JSONObject.NULL).put("tasks", times));
+        while (history.length() > 50) history.remove(0);
+        json.put("pastRuns", history);
+        timer = new JSONObject().put("phase", IDLE).put("activeId", JSONObject.NULL).put("startedAt", JSONObject.NULL)
+            .put("runningSince", JSONObject.NULL).put("pausedSince", JSONObject.NULL).put("finishedAt", JSONObject.NULL)
+            .put("baselineMs", 0).put("bufferMs", 0).put("points", new JSONArray());
+        window = new JSONObject().put("start", JSONObject.NULL).put("finish", JSONObject.NULL);
+        json.put("timer", timer).put("window", window);
+        return true;
     }
 
     private boolean start(long now) throws JSONException {
