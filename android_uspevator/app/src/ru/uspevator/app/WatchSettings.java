@@ -1,249 +1,154 @@
 package ru.uspevator.app;
 
-import android.app.*;
-import android.content.*;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.SharedPreferences;
 import android.os.Bundle;
-import android.util.Base64;
-import android.view.View;
-import android.widget.*;
+import android.util.Log;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import com.huawei.wearengine.HiWear;
-import com.huawei.wearengine.auth.*;
+import com.huawei.wearengine.auth.AuthCallback;
+import com.huawei.wearengine.auth.Permission;
 import com.huawei.wearengine.device.Device;
 
-import java.io.InputStream;
-import java.security.interfaces.ECPublicKey;
 import java.util.ArrayList;
 
+/** Only shown for a distribution configured by its publisher for live watch control. */
 public final class WatchSettings extends Activity
         implements SharedPreferences.OnSharedPreferenceChangeListener {
     private SharedPreferences prefs;
-    private LinearLayout layout;
+    private Button toggle;
     private TextView status;
-    private EditText identity;
-    private String chosen = "";
-    private static final int CERT = 91;
+    private boolean busy;
 
-    @Override
-    public void onCreate(Bundle saved) {
+    @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
-        setTitle("Успеватор · Huawei Fit 3");
+        if (!WatchLink.available()) { finish(); return; }
+        setTitle("Управление с часов");
         prefs = PlanStore.preferences(this);
-        chosen = prefs.getString(WatchLink.DEVICE, "");
-        ScrollView scroll = new ScrollView(this);
-        layout = new LinearLayout(this);
+        LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
-        int p = (int) (18 * getResources().getDisplayMetrics().density);
-        layout.setPadding(p, p, p, p);
-        scroll.addView(layout);
-        setContentView(scroll);
-        label("Связь с Huawei Watch Fit 3").setTextSize(23);
-        label(
-                "Установите часовое приложение через Watch Assistant. Выберите часы из Huawei"
-                        + " Health и укажите публичный ключ сертификата, которым Assistant подписал"
-                        + " приложение.");
-        button("1. Выбрать часы в Huawei Health", v -> authorize());
-        identity = new EditText(this);
-        identity.setSingleLine(true);
-        identity.setHint("Публичный EC-ключ часов · Base64");
-        identity.setText(prefs.getString(WatchLink.KEY, ""));
-        layout.addView(identity);
-        button(
-                "2. Выбрать подписанный APP/HAP или сертификат",
-                v -> {
-                    Intent i =
-                            new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                                    .setType("*/*")
-                                    .addCategory(Intent.CATEGORY_OPENABLE);
-                    startActivityForResult(i, CERT);
-                });
-        button("3. Включить приём команд", v -> enable());
-        button(
-                "Отключить связь с Успеватором",
-                v -> {
-                    prefs.edit()
-                            .putBoolean(WatchLink.ENABLED, false)
-                            .putString(WatchLink.STATUS, "Связь выключена")
-                            .apply();
-                    TimerService.reconcile(this, true);
-                });
-        status = label(prefs.getString(WatchLink.STATUS, "Связь выключена"));
+        int padding = Math.round(20 * getResources().getDisplayMetrics().density);
+        layout.setPadding(padding, padding, padding, padding);
+        setContentView(layout);
+        TextView title = new TextView(this);
+        title.setText("Huawei Watch Fit 3");
+        title.setTextSize(24);
+        layout.addView(title);
+        status = new TextView(this);
+        status.setPadding(0, padding, 0, padding);
+        layout.addView(status);
+        toggle = new Button(this);
+        toggle.setAllCaps(false);
+        layout.addView(toggle);
+        toggle.setOnClickListener(v -> {
+            if (WatchLink.enabled(this)) setEnabled(false, null);
+            else authorize();
+        });
         prefs.registerOnSharedPreferenceChangeListener(this);
-        if (!hasAppId())
-            label(
-                    "В этой сборке не указан зарегистрированный App ID Huawei. Wear Engine требует"
-                            + " разрешение DEVICE_MANAGER для пакета ru.uspevator.app. Данные ваших"
-                            + " планов доступны в обычном режиме.");
+        render();
+        if (WatchLink.enabled(this) && prefs.getString(WatchLink.STATUS, "").equals(WatchLink.AMBIGUOUS)) discover();
     }
 
-    private boolean hasAppId() {
-        try {
-            Bundle meta =
-                    getPackageManager()
-                            .getApplicationInfo(
-                                    getPackageName(),
-                                    android.content.pm.PackageManager.GET_META_DATA)
-                            .metaData;
-            return meta != null && meta.containsKey("com.huawei.hms.client.appid");
-        } catch (Exception e) {
-            return false;
-        }
+    private boolean active() { return !isFinishing() && !isDestroyed(); }
+
+    private void render() {
+        if (!active()) return;
+        boolean on = WatchLink.enabled(this);
+        toggle.setText(on ? "Отключить" : "Подключить");
+        toggle.setEnabled(!busy);
+        status.setText(on ? prefs.getString(WatchLink.STATUS, "Ждём ответа часов")
+                : "Подключите свои Watch Fit 3 в Huawei Health и откройте на часах Успеватор.");
     }
 
-    private TextView label(String s) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setPadding(0, 12, 0, 12);
-        layout.addView(t);
-        return t;
-    }
-
-    private void button(String text, View.OnClickListener listener) {
-        Button b = new Button(this);
-        b.setText(text);
-        b.setAllCaps(false);
-        b.setOnClickListener(listener);
-        layout.addView(b);
-    }
-
-    private void report(String text) {
-        if (!isFinishing() && !isDestroyed()) status.setText(text);
+    private void feedback(String message) {
+        if (!active()) return;
+        busy = false;
+        render();
+        status.setText(message);
     }
 
     private void authorize() {
+        if (busy) return;
+        busy = true;
+        render();
+        status.setText("Запрашиваем разрешение Huawei Health…");
         try {
-            HiWear.getAuthClient(this)
-                    .requestPermission(
-                            new AuthCallback() {
-                                public void onOk(Permission[] values) {
-                                    boolean granted = false;
-                                    if (values != null)
-                                        for (Permission item : values)
-                                            if (item != null
-                                                    && Permission.DEVICE_MANAGER
-                                                            .getName()
-                                                            .equals(item.getName())) granted = true;
-                                    if (!granted) {
-                                        runOnUiThread(
-                                                () ->
-                                                        report(
-                                                                "Доступ к устройствам не"
-                                                                        + " предоставлен."));
-                                        return;
-                                    }
-                                    runOnUiThread(() -> selectDevice());
-                                }
-
-                                public void onCancel() {
-                                    runOnUiThread(() -> report("Запрос отменён."));
-                                }
-                            },
-                            Permission.DEVICE_MANAGER)
-                    .addOnFailureListener(e -> report("Huawei Health: " + e.getMessage()));
-        } catch (RuntimeException e) {
-            report("Wear Engine: " + e.getMessage());
-        }
-    }
-
-    private void selectDevice() {
-        HiWear.getDeviceClient(this)
-                .getBondedDevices()
-                .addOnSuccessListener(
-                        list -> {
-                            if (isFinishing() || isDestroyed()) return;
-                            ArrayList<Device> online = new ArrayList<>();
-                            if (list != null)
-                                for (Device d : list) if (d.isConnected()) online.add(d);
-                            if (online.isEmpty()) {
-                                report("В Huawei Health нет подключённых часов.");
-                                return;
+            HiWear.getAuthClient(this).requestPermission(new AuthCallback() {
+                public void onOk(Permission[] values) {
+                    boolean allowed = false;
+                    if (values != null) {
+                        for (Permission item : values) {
+                            if (item != null && Permission.DEVICE_MANAGER.getName().equals(item.getName())) {
+                                allowed = true;
+                                break;
                             }
-                            String[] names = new String[online.size()];
-                            for (int i = 0; i < names.length; i++)
-                                names[i] = online.get(i).getName();
-                            new AlertDialog.Builder(this)
-                                    .setTitle("Подключённые устройства")
-                                    .setItems(
-                                            names,
-                                            (dialog, n) -> {
-                                                chosen = online.get(n).getUuid();
-                                                report("Выбрано устройство " + names[n]);
-                                            })
-                                    .show();
-                        })
-                .addOnFailureListener(e -> report("Список устройств: " + e.getMessage()));
+                        }
+                    }
+                    if (allowed) runOnUiThread(() -> discover());
+                    else runOnUiThread(() -> feedback("Huawei Health не предоставил доступ к часам."));
+                }
+                public void onCancel() {
+                    runOnUiThread(() -> feedback("Подключение отменено."));
+                }
+            }, Permission.DEVICE_MANAGER).addOnFailureListener(this::failed);
+        } catch (RuntimeException error) { failed(error); }
     }
 
-    private void enable() {
-        if (chosen == null || chosen.isEmpty()) {
-            report("Сначала выберите часы.");
-            return;
-        }
-        String key = identity.getText().toString().trim().replace(WatchLink.BUNDLE + "_", "");
+    private void failed(Exception error) {
+        Log.w("UspevatorFit", "Wear Engine discovery", error);
+        runOnUiThread(() -> feedback("Не удалось связаться с Huawei Health. Проверьте подключение часов в нём."));
+    }
+
+    private void discover() {
+        if (!active()) return;
+        busy = true;
+        render();
+        status.setText("Ищем подключённые Watch Fit 3…");
         try {
-            byte[] raw = Base64.decode(key, Base64.DEFAULT);
-            if (raw.length != 65 || raw[0] != 4) throw new IllegalArgumentException();
-            key = Base64.encodeToString(raw, Base64.NO_WRAP);
-        } catch (IllegalArgumentException e) {
-            report("Ожидается публичная точка EC P-256. Можно выбрать файл сертификата.");
-            return;
-        }
-        prefs.edit()
-                .putString(WatchLink.KEY, key)
-                .putString(WatchLink.DEVICE, chosen)
-                .putBoolean(WatchLink.ENABLED, true)
-                .putString(WatchLink.STATUS, "Подключение…")
-                .apply();
+            HiWear.getDeviceClient(this).getBondedDevices().addOnSuccessListener(devices -> {
+                if (!active()) return;
+                ArrayList<Device> fits = new ArrayList<>();
+                if (devices != null) for (Device device : devices) {
+                    if (device != null && device.isConnected() && WatchLink.isFit3(device)) fits.add(device);
+                }
+                if (fits.size() < 2) {
+                    setEnabled(true, fits.isEmpty() ? null : fits.get(0));
+                    return;
+                }
+                String remembered = prefs.getString(WatchLink.DEVICE, "");
+                for (Device device : fits) {
+                    if (remembered.equals(device.getUuid())) { setEnabled(true, device); return; }
+                }
+                String[] names = new String[fits.size()];
+                for (int i = 0; i < names.length; i++) names[i] = fits.get(i).getName();
+                new AlertDialog.Builder(this).setTitle("Какими Watch Fit 3 пользоваться?")
+                        .setItems(names, (dialog, pos) -> setEnabled(true, fits.get(pos)))
+                        .setOnCancelListener(dialog -> feedback("Выбор часов отменён.")).show();
+            }).addOnFailureListener(this::failed);
+        } catch (RuntimeException error) { failed(error); }
+    }
+
+    private void setEnabled(boolean on, Device device) {
+        if (!active()) return;
+        busy = false;
+        SharedPreferences.Editor edit = prefs.edit().putBoolean(WatchLink.ENABLED, on)
+                .putString(WatchLink.STATUS, on ? "Ждём ответа часов" : "Связь выключена");
+        if (device != null) edit.putString(WatchLink.DEVICE, device.getUuid());
+        edit.apply();
         TimerService.reconcile(this, true);
+        render();
     }
 
-    @Override
-    protected void onActivityResult(int request, int result, Intent data) {
-        super.onActivityResult(request, result, data);
-        if (request != CERT || result != RESULT_OK || data == null || data.getData() == null)
-            return;
-        android.net.Uri uri = data.getData();
-        report("Читаем публичный сертификат…");
-        new Thread(
-                        () -> {
-                            try (InputStream in = getContentResolver().openInputStream(uri)) {
-                                ECPublicKey ec = WatchCertificate.read(in);
-                                byte[] point = new byte[65];
-                                point[0] = 4;
-                                coordinate(ec.getW().getAffineX().toByteArray(), point, 1);
-                                coordinate(ec.getW().getAffineY().toByteArray(), point, 33);
-                                String value = Base64.encodeToString(point, Base64.NO_WRAP);
-                                runOnUiThread(
-                                        () -> {
-                                            if (!isFinishing() && !isDestroyed()) {
-                                                identity.setText(value);
-                                                report("Публичный ключ считан.");
-                                            }
-                                        });
-                            } catch (Exception e) {
-                                runOnUiThread(
-                                        () ->
-                                                report(
-                                                        "Не удалось прочитать сертификат: "
-                                                                + e.getMessage()));
-                            }
-                        },
-                        "watch-certificate")
-                .start();
+    @Override public void onSharedPreferenceChanged(SharedPreferences preferences, String key) {
+        if (!busy && (WatchLink.STATUS.equals(key) || WatchLink.ENABLED.equals(key))) render();
     }
 
-    private static void coordinate(byte[] value, byte[] to, int offset) {
-        int n = Math.min(32, value.length);
-        System.arraycopy(value, value.length - n, to, offset + 32 - n, n);
-    }
-
-    public void onSharedPreferenceChanged(SharedPreferences p, String key) {
-        if (WatchLink.STATUS.equals(key)) report(p.getString(key, ""));
-    }
-
-    @Override
-    protected void onDestroy() {
-        prefs.unregisterOnSharedPreferenceChangeListener(this);
+    @Override public void onDestroy() {
+        if (prefs != null) prefs.unregisterOnSharedPreferenceChangeListener(this);
         super.onDestroy();
     }
 }

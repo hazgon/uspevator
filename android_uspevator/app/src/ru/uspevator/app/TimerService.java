@@ -41,7 +41,7 @@ public final class TimerService extends Service {
             return;
         }
         PlanState plan = PlanStore.readPlan(context);
-        boolean needed = PlanStore.preferences(context).getBoolean(WatchLink.ENABLED, false)
+        boolean needed = WatchLink.enabled(context)
             || (plan != null && ((plan.running() && plan.sound()) || activeDisplays(context, plan)));
         if (needed && userInitiated && start(context, false)) return;
         PlanNotification.syncStandalone(context, plan);
@@ -103,7 +103,7 @@ public final class TimerService extends Service {
     private void reconcileNow(boolean startPreview) {
         PlanState plan = PlanStore.readPlan(this);
         boolean audio = plan != null && plan.running() && plan.sound();
-        boolean displays = PlanStore.preferences(this).getBoolean(WatchLink.ENABLED, false)
+        boolean displays = WatchLink.enabled(this)
             || (plan != null && activeDisplays(this, plan));
         boolean previewing = startPreview || previewUntil > SystemClock.elapsedRealtime();
         if (!audio && !displays && !previewing) {
@@ -119,7 +119,7 @@ public final class TimerService extends Service {
             return;
         }
         enterForeground(plan, audio || previewing, displays);
-        if (PlanStore.preferences(this).getBoolean(WatchLink.ENABLED, false)) {
+        if (WatchLink.enabled(this)) {
             if (watch == null) watch = new WatchLink(this);
             watch.reconcile();
         } else if (watch != null) {

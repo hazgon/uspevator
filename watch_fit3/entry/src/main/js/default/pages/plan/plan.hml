@@ -1,0 +1,53 @@
+<div class="screen">
+  <div class="page" if="{{ !settings }}">
+    <div class="row head">
+      <text class="link">{{ status }}</text>
+      <input class="tool" type="button" value="Вернуть" if="{{ undo && normal }}" @click="undoTask" />
+      <input class="tool" type="button" value="{{ settingsLabel }}" if="{{ normal }}" @click="openSettings" />
+    </div>
+    <text class="context" if="{{ !confirm }}">{{ context }}</text>
+    <input class="quiet" type="button" value="Подтвердить" if="{{ confirm }}" @click="confirmUnlock" />
+    <text class="title">{{ title }}</text>
+    <div class="active" if="{{ active }}">
+      <div class="row">
+        <text class="clock">Оптимистично</text>
+        <text class="clock">С запасом</text>
+      </div>
+      <div class="row">
+        <text class="digit">{{ base }}</text>
+        <text class="digit">{{ safe }}</text>
+      </div>
+      <text class="context">Буфер · {{ risk }}</text>
+      <div class="track"><div class="green"></div><div class="yellow"></div><div class="red"></div></div>
+      <div class="track"><div style="width: {{ bufferWidth }}px;"></div><div class="point"></div></div>
+    </div>
+    <text class="meta" @click="estimate">{{ finishText }}</text>
+    <text class="meta">{{ promised }}</text>
+    <div class="controls" if="{{ can }}">
+      <div class="row" if="{{ active }}">
+        <input class="primary" type="button" value="Готово" @click="finish" />
+        <input class="secondary" type="button" value="Пропустить" if="{{ skip }}" @click="skipTask" />
+      </div>
+      <input class="quiet" type="button" value="{{ pauseLabel }}" if="{{ active }}" @click="pause" />
+      <input class="wide" type="button" value="Начать" if="{{ ready }}" @click="start" />
+      <div class="controls" if="{{ empty }}">
+        <input class="wide" type="button" value="Добавить задачу" @click="add" />
+        <input class="quiet" type="button" value="Выбрать шаблон" @click="template" />
+      </div>
+      <div class="controls" if="{{ done }}">
+        <input class="wide" type="button" value="Повторить" @click="repeat" />
+        <input class="quiet" type="button" value="Новый список" @click="newList" />
+      </div>
+    </div>
+    <input class="quiet" type="button" value="{{ unlockBottom }}" if="{{ locked }}" @click="unlock" />
+  </div>
+  <div class="page" if="{{ settings }}">
+    <text class="title">Настройки</text>
+    <input class="quiet" type="button" value="{{ soundText }}" @click="sound" />
+    <input class="quiet" type="button" value="{{ vibText }}" @click="vibration" />
+    <input class="quiet" type="button" value="Проверить сигнал" @click="test" />
+    <input class="quiet" type="button" value="Блокировать касания" @click="lock" />
+    <input class="quiet" type="button" value="Назад к плану" @click="back" />
+  </div>
+  <text class="note">{{ note }}</text>
+</div>

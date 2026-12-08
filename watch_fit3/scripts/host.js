@@ -1,5 +1,5 @@
 // Platform callbacks for executing the actual HAP bytecode in Huawei's JerryScript.
-var definition,
+var pageVM,
   now = 1800000000000,
   active = null,
   incoming = null,
@@ -20,9 +20,21 @@ var console = { info: function () {}, error: function () {}, log: function () {}
 Date.now = function () {
   return now;
 };
-function ViewModel(d) {
-  definition = d;
-}
+var AceViewModel = typeof ViewModel === 'function' ? ViewModel : null;
+ViewModel = function (d) {
+  if (AceViewModel) pageVM = new AceViewModel(d);
+  else {
+    // The full behavioral fixture uses the JS heap to retain every native call and render node.
+    // The separate entry and live-render tests instantiate the actual ACE Lite ViewModel.
+    pageVM = {};
+    for (var key in d.data) pageVM[key] = d.data[key];
+    for (var method in d) if (typeof d[method] === 'function') pageVM[method] = d[method];
+    pageVM.$render = d.render;
+  }
+  return pageVM;
+};
+function initStyleSheet(styles) {}
+var nativeCalls = [], routes = [], denyNatives = false;
 function _c(name, props, children) {
   return { name: name, props: props, children: children || [] };
 }
@@ -60,6 +72,9 @@ function advance(ms) {
   if (active) active();
 }
 function requireNative(name) {
+  nativeCalls.push(name);
+  if (denyNatives) throw new Error('module unavailable');
+  if (name === 'system.router') return { replace: function (target) { routes.push(target.uri); } };
   if (name === 'system.wearengine')
     return {
       getWearEngineVersion: function (o) {

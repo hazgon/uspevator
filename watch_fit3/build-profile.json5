@@ -5,10 +5,10 @@
       {
         "name": "default",
         "signingConfig": "default",
-        "compileSdkVersion": "6.1.1(24)",
-        "targetSdkVersion": "6.1.1(24)",
-        "compatibleSdkVersion": "4.0.0(10)",
-        "runtimeOS": "HarmonyOS",
+        "compileSdkVersion": 24,
+        "targetSdkVersion": 8,
+        "compatibleSdkVersion": 8,
+        "runtimeOS": "OpenHarmony",
         "buildOption": {
           "strictMode": {
             "caseSensitiveCheck": true,

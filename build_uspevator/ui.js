@@ -1434,7 +1434,7 @@ function boot() {
   // Android hands user-initiated top-level HTTPS links to the default browser.
   for (const link of document.querySelectorAll('#help-dialog a, #about-dialog a')) link.removeAttribute('target');
   const watch = $('android-watch');
-  if (typeof androidBridge.watchSettings === 'function') {
+  if (typeof androidBridge.watchAvailable === 'function' && androidBridge.watchAvailable()) {
     watch.hidden = false;
     watch.addEventListener('click', () => { $('app-menu').open = false; androidBridge.watchSettings(); });
   }

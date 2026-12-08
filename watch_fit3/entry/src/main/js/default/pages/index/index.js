@@ -1,101 +1,59 @@
-import { openChannel } from '../../common/transport.js';
-import { updateSignals, stopSignals, preview } from '../../common/signals.js';
+import { phoneLink } from '../../common/distribution.js';
+import { alertsKey, lockKey, decodeAlerts, encodeAlerts, keepScreen } from '../../common/local.js';
+import { preview, stopSignals } from '../../common/signals.js';
 
-var p,
-  client,
-  snap = null,
-  at = 0,
-  seq = -1,
-  sid = '',
-  pending = '',
-  sentAt = 0,
-  lastGet = 0,
-  timer = null,
-  registered = false,
-  visible = false;
-var locked = false,
-  unlockUntil = 0,
-  prefs = { sound: false, vib: true },
-  store = null,
-  storageReady = false,
-  reading = false,
-  serial = 0;
-var writes = {},
-  writing = false,
-  savingPrefs = false,
-  pendingRead = false,
-  lastSecond = -1,
-  enrol = 0,
-  lastAttempt = 0;
-function id() {
-  return Date.now().toString(36) + '-' + Math.floor(Math.random() * 2147483647).toString(36);
+var start = null,
+  unlockTimer = null,
+  current = null,
+  generation = 0;
+var prefs = { sound: false, vib: true },
+  storage = null,
+  busy = false,
+  loaded = false;
+function notify(msg) {
+  if (current) current.note = msg;
 }
-function pad(n) {
-  return n < 10 ? '0' + n : String(n);
+function face(page, which) {
+  page.home = which === 'home';
+  page.editing = which === 'settings';
+  page.locked = which === 'locked';
+  page.confirming = which === 'confirm';
 }
-function clock(ms) {
-  var t = Math.floor(Math.abs(ms) / 1000);
-  return (
-    (ms <= -1000 ? '−' : '') +
-    (t >= 3600 ? Math.floor(t / 3600) + ':' : '') +
-    pad(Math.floor(t / 60) % 60) +
-    ':' +
-    pad(t % 60)
-  );
+function labels(page) {
+  page.soundText = 'Звук · ' + (prefs.sound ? 'вкл.' : 'выкл.');
+  page.vibText = 'Вибрация · ' + (prefs.vib ? 'вкл.' : 'выкл.');
 }
-function wall(n) {
-  if (n < 0) return '—';
-  var d = new Date(n);
-  return pad(d.getHours()) + ':' + pad(d.getMinutes());
-}
-function notice(text) {
-  p.note = text;
-}
-function awake(on) {
+function read(key, done) {
   try {
-    requireNative('system.brightness').setKeepScreenOn({
-      keepScreenOn: on,
-      fail: function () {
-        if (on) notice('Экран · системный тайм-аут');
-      }
-    });
-  } catch (e) {
-    if (on) notice('Удержание экрана недоступно');
-  }
-}
-function read(key, cb) {
-  try {
-    store.get({
+    storage.get({
       key: key,
       default: '',
       success: function (v) {
-        cb(typeof v === 'string' ? v : '');
+        done(v);
       },
       fail: function () {
-        cb('');
+        done('');
       }
     });
   } catch (e) {
-    cb('');
+    done('');
   }
 }
-function flush() {
-  if (writing || !store) return;
-  var keys = Object.keys(writes);
-  if (!keys.length) return;
-  var k = keys[0],
-    entry = writes[k];
-  delete writes[k];
-  writing = true;
+function write(key, val, done) {
+  if (busy) return;
+  busy = true;
   function end(ok) {
-    writing = false;
-    if (entry.done) entry.done(ok);
-    flush();
+    busy = false;
+    if (!current) return;
+    if (ok) {
+      done();
+      notify('Сохранено');
+    } else notify('Часы не смогли сохранить настройку');
   }
   try {
-    store.set({
-      key: k,
-      value: entry.val,
+    storage.set({
+      key: key,
+      value: val,
       success: function () {
         end(true);
       },
@@ -107,395 +65,130 @@ function flush() {
     end(false);
   }
 }
-function save(k, v, done) {
-  if (!store) {
-    if (done) done(false);
-    return;
-  }
-  writes[k] = { val: v, done: done };
-  flush();
-}
-function load() {
-  if (storageReady || reading) return;
-  reading = true;
+function begin(page, ticket) {
+  if (current !== page || generation !== ticket) return;
+  keepScreen(true, function () {
+    notify('Удержание экрана недоступно');
+  });
   try {
-    store = requireNative('system.storage');
+    storage = requireNative('system.storage');
   } catch (e) {
-    store = null;
+    storage = null;
   }
-  var stamp = serial;
-  read('fit3.alerts.v1', function (v) {
-    if (stamp === serial && (v === '00' || v === '01' || v === '10' || v === '11')) {
-      prefs.sound = v.charAt(0) === '1';
-      prefs.vib = v.charAt(1) === '1';
-    }
-    read('fit3.lock.v1', function (v) {
-      if (stamp === serial) locked = v === '1';
-      read('fit3.cmd.v1', function (v) {
-        if (v.length > 0 && v.length <= 48 && !pending) pending = v;
-        reading = false;
-        storageReady = true;
-        paint();
-        if (visible && registered) get();
-      });
+  read(alertsKey, function (value) {
+    if (current !== page || generation !== ticket) return;
+    decodeAlerts(value, prefs);
+    labels(page);
+    read(lockKey, function (value) {
+      if (current !== page || generation !== ticket) return;
+      loaded = true;
+      if (value === '1') face(page, 'locked');
+      if (phoneLink && !page.editing) {
+        try {
+          var router = requireNative('system.router');
+          router.replace({ uri: 'pages/plan/plan' });
+        } catch (e) {
+          notify('Не удалось открыть план');
+        }
+      }
     });
   });
 }
-function tx(body) {
-  if (!visible || !client) return;
-  body.v = 1;
-  body.session = sid;
-  client.send(JSON.stringify(body), function () {
-    if (visible) notice('Нет ответа телефона');
+function change(page, sound, vib) {
+  if (!page.editing || !loaded) return;
+  write(alertsKey, encodeAlerts(sound, vib), function () {
+    prefs.sound = sound;
+    prefs.vib = vib;
+    labels(page);
   });
-}
-function get() {
-  lastGet = Date.now();
-  tx({ type: 'get', id: pending });
-}
-function connect() {
-  lastAttempt = Date.now();
-  try {
-    if (client) client.close();
-    var generation = ++enrol;
-    client = openChannel(
-      function () {
-        if (generation === enrol && visible) {
-          registered = true;
-          get();
-        }
-      },
-      function (raw) {
-        if (visible && generation === enrol) accept(raw);
-      },
-      function () {
-        if (generation === enrol) {
-          registered = false;
-          notice('Нет связи с Huawei Health');
-        }
-      }
-    );
-    client.start();
-  } catch (e) {
-    registered = false;
-    notice('Wear Engine недоступен');
-  }
-}
-function accept(raw) {
-  var v;
-  try {
-    v = JSON.parse(raw);
-  } catch (e) {
-    return;
-  }
-  if (
-    v.v !== 1 ||
-    v.session !== sid ||
-    typeof v.n !== 'number' ||
-    v.n <= seq ||
-    typeof v.rev !== 'number' ||
-    ['idle', 'running', 'paused', 'done'].indexOf(v.phase) < 0 ||
-    typeof v.token !== 'string'
-  )
-    return;
-  var first = snap === null;
-  seq = v.n;
-  snap = v;
-  at = Date.now();
-  if (pending && v.ack === pending) {
-    if (v.result !== 'unknown' || Date.now() - sentAt >= 7000) {
-      var labels = {
-        ok: 'Принято телефоном',
-        phone: 'Продолжите на телефоне',
-        stale: 'План изменён на телефоне',
-        expired: 'Время отмены истекло',
-        busy: 'Подождите и повторите',
-        unknown: 'Проверьте план и нажмите ещё раз',
-        unavailable: 'Команда недоступна'
-      };
-      pending = '';
-      save('fit3.cmd.v1', '');
-      notice(labels[v.result] || 'Ошибка на телефоне');
-    }
-  } else if (first) notice('Связь установлена');
-  signals();
-  paint();
-}
-function linked() {
-  return snap && at > 0 && Date.now() - at <= 16000;
-}
-function signals() {
-  if (visible && linked() && storageReady) updateSignals(snap, at, prefs.sound, prefs.vib, notice);
-  else stopSignals();
-}
-function setPrefs() {
-  serial++;
-  var bits = (prefs.sound ? '1' : '0') + (prefs.vib ? '1' : '0');
-  savingPrefs = true;
-  save('fit3.alerts.v1', bits, function (ok) {
-    savingPrefs = false;
-    notice(ok ? 'Настройки сохранены' : 'Ошибка сохранения');
-  });
-  signals();
-  paint();
-}
-function command(action) {
-  if (!visible || !linked() || pending || pendingRead || !storageReady || locked || p.settings)
-    return;
-  var expected = snap,
-    session = sid,
-    request = id();
-  pendingRead = true;
-  // Persist the operation ID before sending a non-idempotent button event.
-  save('fit3.cmd.v1', request, function (ok) {
-    pendingRead = false;
-    if (!ok) {
-      notice('Ошибка записи команды');
-      return;
-    }
-    pending = request;
-    sentAt = Date.now();
-    if (!visible || locked || !linked() || session !== sid || expected.rev !== snap.rev) {
-      if (visible) get();
-      return;
-    }
-    notice('Ждём ответ');
-    tx({ type: 'cmd', id: request, action: action, rev: expected.rev, token: expected.token });
-    paint();
-  });
-}
-function paint() {
-  if (!p) return;
-  var s = snap,
-    live = linked(),
-    active = s && (s.phase === 'running' || s.phase === 'paused');
-  var delta = live ? Math.max(0, Date.now() - at) : 0;
-  var elapsed = s && s.phase === 'running' ? delta : 0;
-  p.locked = locked;
-  p.confirm = locked && Date.now() < unlockUntil;
-  p.normal = !p.settings && !locked;
-  p.can = !!live && !pending && !pendingRead && storageReady && !locked;
-  p.soundText = 'Звук · ' + (prefs.sound ? 'вкл.' : 'выкл.');
-  p.vibText = 'Вибрация · ' + (prefs.vib ? 'вкл.' : 'выкл.');
-  p.settingsLabel = prefs.sound ? 'Звук вкл.' : 'Звук выкл.';
-  p.status = live ? (pending ? 'Ждём ответ' : 'На связи') : 'Нет связи';
-  p.active = !!active;
-  p.ready = !!(s && s.phase === 'idle' && s.has);
-  p.empty = !!(s && s.phase === 'idle' && !s.has);
-  p.done = !!(s && s.phase === 'done');
-  p.title = !s
-    ? 'Откройте связь в APK'
-    : active
-      ? s.title
-      : p.done
-        ? 'План завершён'
-        : p.ready
-          ? 'Готово к старту'
-          : 'Пока нет задач';
-  p.context = !s ? 'Успеватор' : active ? 'Дело ' + (s.i + 1) + ' из ' + s.total : 'План дня';
-  p.base = active ? clock(s.o - elapsed) : '';
-  p.safe = active ? clock(s.g - elapsed) : '';
-  var exhausted = active && s.g - elapsed <= 0;
-  p.exhausted = !!exhausted;
-  p.finishText = !s
-    ? ''
-    : p.done
-      ? 'Финиш ' + wall(s.end)
-      : active
-        ? exhausted
-          ? 'Уточнить остаток'
-          : 'Прогноз ' + wall(s.forecast + (s.phase === 'paused' ? delta : 0))
-        : p.ready
-          ? 'Первое · ' + s.next
-          : '';
-  p.promised = s && s.has ? 'Обещано ' + wall(s.promise) : '';
-  p.risk = s
-    ? {
-        neutral: 'Без запаса',
-        green: 'В норме',
-        yellow: 'Внимание',
-        red: 'Под угрозой',
-        over: 'Исчерпан'
-      }[s.risk] || ''
-    : '';
-  p.bufferWidth = s ? Math.round(Math.max(0, Math.min(100, s.pos)) * 3) : 0;
-  p.skip = !!(active && s.total - s.i > 1);
-  p.pauseLabel = s && s.phase === 'paused' ? 'Продолжить' : 'Пауза';
-  p.undo = !!(s && live && s.undo > delta);
-  p.unlockBottom = p.confirm ? 'Отмена' : 'Снять блокировку';
-}
-function tick() {
-  if (!visible) return;
-  var now = Date.now();
-  if (
-    (!registered && now - lastAttempt >= 8000) ||
-    (registered && !linked() && now - lastAttempt >= 20000)
-  )
-    connect();
-  if (registered && now - lastGet >= 5000) get();
-  if (snap && at > 0 && !linked()) {
-    at = 0;
-    stopSignals();
-  }
-  if (lastSecond !== Math.floor(now / 1000)) {
-    lastSecond = Math.floor(now / 1000);
-    paint();
-  }
-}
-function show(page) {
-  p = page;
-  if (visible) return;
-  visible = true;
-  sid = id();
-  seq = -1;
-  at = 0;
-  registered = false;
-  page.settings = false;
-  unlockUntil = 0;
-  awake(true);
-  load();
-  connect();
-  paint();
-  timer = setInterval(tick, 400);
 }
 function hide() {
-  if (!visible) return;
-  visible = false;
-  enrol++;
-  if (timer !== null) clearInterval(timer);
-  timer = null;
+  if (!current) return;
+  current = null;
+  generation++;
+  if (start !== null) clearTimeout(start);
+  if (unlockTimer !== null) clearTimeout(unlockTimer);
+  start = unlockTimer = null;
   stopSignals();
-  awake(false);
-  if (client) client.close();
-  client = null;
-  registered = false;
-  at = 0;
+  keepScreen(false, function () {});
 }
 export default {
   data: {
-    settings: false,
+    home: true,
+    editing: false,
     locked: false,
-    confirm: false,
-    normal: true,
-    can: false,
-    active: false,
-    ready: false,
-    empty: false,
-    done: false,
-    skip: false,
-    undo: false,
-    exhausted: false,
-    status: 'Подключение',
-    context: 'Успеватор',
-    title: 'Откройте связь в APK',
-    base: '',
-    safe: '',
-    finishText: '',
-    promised: '',
-    risk: '',
-    bufferWidth: 0,
-    pauseLabel: 'Пауза',
-    settingsLabel: 'Звук выкл.',
+    confirming: false,
+    status: phoneLink ? 'Подключение к телефону…' : 'Связь с планом в этой версии недоступна',
     soundText: 'Звук · выкл.',
     vibText: 'Вибрация · вкл.',
-    unlockBottom: 'Снять блокировку',
     note: ''
   },
-  onInit: function () {
-    show(this);
-  },
   onShow: function () {
-    show(this);
+    if (current === this) return;
+    var page = this,
+      ticket = ++generation;
+    current = page;
+    loaded = false;
+    start = setTimeout(function () {
+      start = null;
+      begin(page, ticket);
+    }, 160);
   },
-  onHide: function () {
-    hide();
-  },
-  onDestroy: function () {
-    hide();
-  },
-  openSettings: function () {
-    if (!locked) {
-      this.settings = true;
-      paint();
+  onHide: hide,
+  onDestroy: hide,
+  settings: function () {
+    if (this.home) {
+      this.note = '';
+      face(this, 'settings');
     }
   },
   back: function () {
-    this.settings = false;
-    paint();
+    if (this.editing) {
+      this.note = '';
+      face(this, 'home');
+    }
   },
   sound: function () {
-    if (!storageReady || locked || savingPrefs) return;
-    prefs.sound = !prefs.sound;
-    setPrefs();
+    change(this, !prefs.sound, prefs.vib);
   },
   vibration: function () {
-    if (!storageReady || locked || savingPrefs) return;
-    prefs.vib = !prefs.vib;
-    setPrefs();
+    change(this, prefs.sound, !prefs.vib);
   },
   test: function () {
-    if (!storageReady || locked) return;
-    if (!prefs.sound && !prefs.vib) {
-      notice('Оба сигнала выключены');
+    if (!this.editing || !loaded) return;
+    if (!prefs.vib && !prefs.sound) {
+      notify('Оба сигнала выключены');
       return;
     }
-    if (linked() && snap.phase === 'running' && snap.o - (Date.now() - at) <= 0) {
-      notice('Идёт сигнал задачи');
-      return;
-    }
-    notice('Проба · два импульса');
-    preview(prefs.sound, prefs.vib, notice);
+    notify('Два коротких импульса');
+    preview(prefs.sound, prefs.vib, notify);
   },
   lock: function () {
-    if (!storageReady) return;
-    serial++;
-    locked = true;
-    this.settings = false;
-    save('fit3.lock.v1', '1');
-    paint();
+    if (!this.editing || !loaded) return;
+    var page = this;
+    write(lockKey, '1', function () {
+      face(page, 'locked');
+    });
   },
   unlock: function () {
-    if (!locked) return;
-    unlockUntil = Date.now() < unlockUntil ? 0 : Date.now() + 4500;
-    paint();
+    if (!this.locked) return;
+    var page = this;
+    page.note = '';
+    face(page, 'confirm');
+    if (unlockTimer !== null) clearTimeout(unlockTimer);
+    unlockTimer = setTimeout(function () {
+      unlockTimer = null;
+      if (current === page && page.confirming) face(page, 'locked');
+    }, 4500);
   },
-  confirmUnlock: function () {
-    if (locked && Date.now() < unlockUntil) {
-      serial++;
-      locked = false;
-      unlockUntil = 0;
-      save('fit3.lock.v1', '0');
-      paint();
-    }
+  confirm: function () {
+    if (!this.confirming || !loaded) return;
+    var page = this;
+    write(lockKey, '0', function () {
+      face(page, 'home');
+    });
   },
-  finish: function () {
-    command('finish');
-  },
-  skipTask: function () {
-    command('skip');
-  },
-  pause: function () {
-    command(snap && snap.phase === 'paused' ? 'resume' : 'pause');
-  },
-  start: function () {
-    command('start');
-  },
-  repeat: function () {
-    command('repeat');
-  },
-  newList: function () {
-    command('new-plan');
-  },
-  add: function () {
-    command('add');
-  },
-  template: function () {
-    command('choose-template');
-  },
-  undoTask: function () {
-    command('undo');
-  },
-  estimate: function () {
-    if (this.exhausted) command('remaining');
+  cancel: function () {
+    if (this.confirming) face(this, 'locked');
   }
 };

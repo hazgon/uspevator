@@ -13,16 +13,13 @@ fi
 work="$base/out"
 signing="$base/signing"
 mkdir -p "$work"/{gen,classes,dex} "$base/app/assets"
+find "$work/classes" -name '*.class' -delete
 python3 build_uspevator/build.py
 node "$base/prepare-assets.cjs"
 python3 "$base/fetch-wear-sdk.py"
 wear="$base/tooling/wear"
-manifest="$base/app/AndroidManifest.xml"
-if [[ -n "${HUAWEI_WEAR_APP_ID:-}" ]]; then
-  [[ "$HUAWEI_WEAR_APP_ID" =~ ^[0-9]+$ ]] || { echo "Invalid Huawei App ID" >&2; exit 1; }
-  sed "s@<!-- WEAR_APP_ID -->@<meta-data android:name=\"com.huawei.hms.client.appid\" android:value=\"$HUAWEI_WEAR_APP_ID\"/>@" "$manifest" > "$work/AndroidManifest.xml"
-  manifest="$work/AndroidManifest.xml"
-fi
+python3 "$base/configure-watch.py" "$work"
+manifest="$work/AndroidManifest.xml"
 "$sdk/aapt2" compile --dir "$base/app/res" -o "$work/res.zip"
 "$sdk/aapt2" link -I "$platform" --manifest "$manifest" --java "$work/gen" \
   -A "$base/app/assets" -o "$work/resources.apk" "$work/res.zip"

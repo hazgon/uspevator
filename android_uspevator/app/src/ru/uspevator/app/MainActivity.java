@@ -474,7 +474,10 @@ public final class MainActivity extends Activity implements SharedPreferences.On
             return restored;
         }
 
+        @JavascriptInterface public boolean watchAvailable() { return WatchLink.available(); }
+
         @JavascriptInterface public void watchSettings() {
+            if (!WatchLink.available()) return;
             main.post(() -> startActivity(new Intent(MainActivity.this, WatchSettings.class)));
         }
         @JavascriptInterface public boolean keepScreen() { return prefs.getBoolean(PlanStore.KEEP_SCREEN, true); }

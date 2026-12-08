@@ -1,13 +1,13 @@
 var checks = 0;
 function check(v, label) {
-  if (!v) throw new Error(label);
+  if (!v) { print("FAIL " + label); throw new Error(label); }
   checks++;
 }
-var page = {};
-for (var f in definition.data) page[f] = definition.data[f];
-for (var k in definition) if (typeof definition[k] === 'function') page[k] = definition[k];
+var page = pageVM;
 page.onInit();
 page.onShow();
+check(!sent.length && !bright.length, 'first frame is independent of native services');
+advance(110);
 check(bright[0] === true, 'request visible screen');
 check(sent.length > 0 && sent[0].type === 'get', 'real SDK GET');
 var sid = sent[0].session,
@@ -119,6 +119,7 @@ function lockedState() {
 page.onHide();
 check(bright[bright.length - 1] === false && !active && !incoming, 'manual minimize releases UI');
 page.onShow();
+advance(110);
 sid = sent[sent.length - 1].session;
 check(!page.can && bright[bright.length - 1] === true, 'reopen waits for authoritative state');
 state('done', '', 0, 0, 3, {});

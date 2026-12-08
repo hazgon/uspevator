@@ -2,16 +2,15 @@
 mem['fit3.alerts.v1'] = '10';
 mem['fit3.lock.v1'] = '1';
 mem['fit3.cmd.v1'] = 'previous-request';
-var page = {},
+var page = pageVM,
   checks = 0;
 function check(v, label) {
-  if (!v) throw new Error(label);
+  if (!v) { print("FAIL " + label); throw new Error(label); }
   checks++;
 }
-for (var key in definition.data) page[key] = definition.data[key];
-for (var method in definition)
-  if (typeof definition[method] === 'function') page[method] = definition[method];
 page.onInit();
+page.onShow();
+advance(110);
 check(
   page.locked &&
     !page.can &&
@@ -73,7 +72,7 @@ var actions = [
 ];
 function buttons(expected) {
   var a = [];
-  texts(page.render(page), a);
+  texts(page.$render(), a);
   for (var i = 0; i < actions.length; i++)
     check(
       a.indexOf(actions[i]) >= 0 === expected.indexOf(actions[i]) >= 0,

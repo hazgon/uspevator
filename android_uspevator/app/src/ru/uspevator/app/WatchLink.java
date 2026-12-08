@@ -18,14 +18,14 @@ import java.nio.charset.StandardCharsets;
 final class WatchLink implements SharedPreferences.OnSharedPreferenceChangeListener {
     static final String ENABLED = "fit3_enabled",
             DEVICE = "fit3_device",
-            KEY = "fit3_identity",
             STATUS = "fit3_status";
+    static final String AMBIGUOUS = "Подключено несколько Watch Fit 3. Откройте настройки часов в Успеваторе.";
     static final String BUNDLE = "su.abashkin.uspevator";
     static final String FORM = "fit3_form", FORM_TOKEN = "fit3_form_token";
     private static final int FORM_ID = 44;
     private final Context context;
     private boolean closed;
-    private String chosenDevice, chosenKey;
+    private boolean started;
     private SharedPreferences prefs;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private P2pClient client;
@@ -54,11 +54,17 @@ final class WatchLink implements SharedPreferences.OnSharedPreferenceChangeListe
         prefs.registerOnSharedPreferenceChangeListener(this);
     }
 
+    static boolean available() {
+        return !WearBuild.PEER_KEY.isEmpty();
+    }
+
+    static boolean enabled(Context context) {
+        return available() && PlanStore.preferences(context).getBoolean(ENABLED, false);
+    }
+
     void reconcile() {
-        String d = prefs.getString(DEVICE, ""), k = prefs.getString(KEY, "");
-        if (d.equals(chosenDevice) && k.equals(chosenKey)) return;
-        chosenDevice = d;
-        chosenKey = k;
+        if (started || !enabled(context)) return;
+        started = true;
         connect();
     }
 
@@ -107,21 +113,39 @@ final class WatchLink implements SharedPreferences.OnSharedPreferenceChangeListe
                     .addOnSuccessListener(
                             list -> {
                                 if (g != generation || closed) return;
-                                if (list != null)
+                                java.util.ArrayList<Device> fits = new java.util.ArrayList<>();
+                                if (list != null) {
                                     for (Device d : list) {
-                                        if (d.isConnected()
-                                                && prefs.getString(DEVICE, "")
-                                                        .equals(d.getUuid())) {
-                                            register(d, g);
-                                            return;
-                                        }
+                                        if (d != null && d.isConnected() && isFit3(d)) fits.add(d);
                                     }
-                                retry(g, "Часы не на связи. Повтор через 20 секунд.");
+                                }
+                                if (fits.isEmpty()) {
+                                    retry(g, "Ждём подключения Watch Fit 3 в Huawei Health");
+                                    return;
+                                }
+                                String preferred = prefs.getString(DEVICE, "");
+                                for (Device d : fits) {
+                                    if (preferred.equals(d.getUuid())) {
+                                        register(d, g);
+                                        return;
+                                    }
+                                }
+                                if (fits.size() == 1) {
+                                    prefs.edit().putString(DEVICE, fits.get(0).getUuid()).apply();
+                                    return;
+                                }
+                                retry(g, AMBIGUOUS);
                             })
-                    .addOnFailureListener(e -> retry(g, "Huawei Health: " + e.getMessage()));
+                    .addOnFailureListener(e -> retry(g, "Не удалось связаться с Huawei Health. Повторим автоматически."));
         } catch (RuntimeException e) {
-            retry(g, "Wear Engine: " + e.getMessage());
+            retry(g, "Huawei Health пока недоступен. Повторим автоматически.");
         }
+    }
+
+    static boolean isFit3(Device device) {
+        String name = ((device.getName() + " " + device.getModel()).toUpperCase(java.util.Locale.ROOT))
+                .replace("-", "").replace("_", "").replace(" ", "");
+        return name.contains("FIT3") || name.contains("SLOB09") || name.contains("SLOB19");
     }
 
     private void register(Device d, int g) {
@@ -129,7 +153,7 @@ final class WatchLink implements SharedPreferences.OnSharedPreferenceChangeListe
             device = d;
             client = HiWear.getP2pClient(context);
             client.setPeerPkgName(BUNDLE);
-            client.setPeerFingerPrint(BUNDLE + "_" + prefs.getString(KEY, ""));
+            client.setPeerFingerPrint(BUNDLE + "_" + WearBuild.PEER_KEY);
             receiver =
                     message -> {
                         if (message == null) return;
@@ -152,9 +176,9 @@ final class WatchLink implements SharedPreferences.OnSharedPreferenceChangeListe
                                 }
                             })
                     .addOnFailureListener(
-                            e -> retry(g, "Регистрация приёмника: " + e.getMessage()));
+                            e -> retry(g, "Часы пока не ответили. Повторим автоматически."));
         } catch (RuntimeException e) {
-            retry(g, "Регистрация: " + e.getMessage());
+            retry(g, "Не удалось подключиться к часам. Повторим автоматически.");
         }
     }
 
@@ -240,21 +264,23 @@ final class WatchLink implements SharedPreferences.OnSharedPreferenceChangeListe
                                         ui.post(
                                                 () -> {
                                                     if (g == generation)
-                                                        status("Доставка Huawei: " + code);
+                                                        status("Не удалось доставить ответ на часы");
                                                 });
                                 }
                             })
                     .addOnFailureListener(
                             e -> {
-                                if (g == generation) status("Отправка: " + e.getMessage());
+                                if (g == generation) status("Часы не получили ответ");
                             });
         } catch (JSONException | RuntimeException e) {
-            status("Ответ часам: " + e.getMessage());
+            status("Часы не получили ответ");
         }
     }
 
     public void onSharedPreferenceChanged(SharedPreferences p, String key) {
-        if (PlanStore.PLAN_KEY.equals(key)) {
+        if (DEVICE.equals(key) && started && !closed) {
+            ui.post(() -> { if (!closed) connect(); });
+        } else if (PlanStore.PLAN_KEY.equals(key)) {
             ui.removeCallbacks(statusPush);
             ui.post(statusPush);
         }

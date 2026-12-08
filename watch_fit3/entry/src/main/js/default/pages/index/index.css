@@ -1,29 +1,14 @@
-.screen,.page { width:100%;height:100%;flex-direction:column;justify-content:center;align-items:center;background-color:#100f14; }
-.row { width:348px;flex-direction:row;align-items:center;justify-content:center; }
-.head { height:39px;justify-content:space-between; }
-.link,.tool,.context,.caption,.meta,.note,.title,.label,.digit { color:#faf6ff;text-align:center; }
-.link { font-size:17px;color:#a8e8c1; }
-.tool { height:39px;width:108px;font-size:19px;color:#dfc7ff; }
-.undo {color:#ffd289;width:86px;}
-.context { width:348px;height:24px;color:#c5bdcc;font-size:18px; }
-.title { width:348px;height:53px;font-size:31px; }
-.clock { width:169px;flex-direction:column;align-items:center; }
-.clocks { height:83px; }
-.digit { width:164px;height:45px;font-size:37px; }
-.caption { width:250px;height:25px;font-size:19px;color:#d4cbdd; }
-.clock .caption {width:160px;}
-.riskBox,.controls {flex-direction:column;align-items:center; }
-.riskBox { height:46px; }
-.track { width:306px;height:6px;flex-direction:row;align-items:center; }
-.zone { height:6px;width:102px; }
-.green {background-color:#62c992;} .yellow {background-color:#efc567;} .red {background-color:#e57983;}
-.marker {height:7px;} .point {width:6px;height:7px;background-color:white;}
-.meta {width:348px;height:27px;font-size:20px; }
-.controls {width:350px;}
-.button,.wide {height:56px;align-items:center;justify-content:center;border-radius:17px;margin-top:3px;margin-bottom:3px;}
-.button {width:166px;margin-left:3px;margin-right:3px;}
-.wide {width:337px;}
-.primary {background-color:#ded0fc;} .ink {color:#2c1b42;}
-.secondary,.confirm {background-color:#594572;} .quiet {background-color:#322b3c;}
-.label {width:100%;height:34px;font-size:23px;}
-.note {width:344px;height:30px;font-size:17px;color:#ffdfb4;}
+.screen {
+  width: 100%; height: 100%; flex-direction: column; align-items: center;
+  justify-content: center; background-color: #100f14;
+}
+.title { width: 330px; height: 48px; color: #faf6ff; font-size: 32px; text-align: center; }
+.panel { width: 350px; flex-direction: column; align-items: center; }
+.hint { width: 336px; height: 55px; font-size: 20px; color: #ddd4eb; text-align: center; }
+.button, .confirm, .back {
+  width: 322px; height: 51px; margin-top: 6px; border-radius: 16px;
+  background-color: #463654; color: white; font-size: 21px;
+}
+.confirm { background-color: #694784; }
+.back { background-color: #29232f; }
+.note { width: 336px; height: 44px; font-size: 18px; color: #ffdfb4; text-align: center; }

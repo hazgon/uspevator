@@ -39,19 +39,19 @@ with zipfile.ZipFile(app_path) as outer:
         checks = {
             "bundle name": a["bundleName"] == "su.abashkin.uspevator" == m["package"],
             "Lite Wearable": m["deviceType"] == ["liteWearable"],
-            "compatible API": a["apiVersion"]["compatible"] == 40000010,
-            "target API": a["apiVersion"]["target"] == 60101024,
-            "version": a["version"] == {"code": 2, "name": "0.2.0"},
+            "compatible API": a["apiVersion"]["compatible"] == 8,
+            "target API": a["apiVersion"]["target"] == 8,
+            "version": a["version"] == {"code": 0, "name": "0.2.1"},
             "empty deviceConfig": config["deviceConfig"] == {},
             "vibration permission": any(i["name"] == "ohos.permission.VIBRATE" for i in m["reqPermissions"]),
             "Android signing identity": m["metaData"]["customizeData"][0]["value"] == "ru.uspevator.app:F914F8E195A980FF7E97C33EE195860F7482C9F03F4BCEC81F8BA90381AC8E02",
             "three signal recordings": all(any(path.endswith("/"+tone+".mp3") for path in names) for tone in ("pulse","warning","continuous")),
-            "one page": m["js"][0]["pages"] == ["pages/index/index"],
+            "launch and plan pages": m["js"][0]["pages"] == ["pages/index/index", "pages/plan/plan"],
             "visible entry ability": len(m["abilities"]) == 1
                 and ability["visible"] is True
                 and m["mainAbility"] == ability["name"] == m["js"][0]["name"] == "default",
             "manifest matches bundle, API, version and entry page":
-                manifest["appID"] == a["bundleName"] and manifest["minPlatformVersion"] == 10
+                manifest["appID"] == a["bundleName"] and manifest["minPlatformVersion"] == 8
                 and manifest["versionName"] == a["version"]["name"]
                 and manifest["versionCode"] == a["version"]["code"]
                 and manifest["pages"] == m["js"][0]["pages"] and js_prefix + "app.js" in names,
@@ -60,11 +60,14 @@ with zipfile.ZipFile(app_path) as outer:
             "no unwanted app environment": "appEnvironments" not in a,
             "no compiler-only API fields": not ({"compileSdkVersion", "compileSdkType"} & set(a["apiVersion"])),
         }
-        code = hap.read(js_prefix + "pages/index/index.js").decode("utf-8")
-        checks["compiled timer, controls and storage"] = all(
-            s in code for s in ("Готово", "Пропустить", "Вибрация", "fit3.alerts.v1", "system.wearengine", "system.brightness")
+        entry = hap.read(js_prefix + "pages/index/index.js").decode("utf-8")
+        code = hap.read(js_prefix + "pages/plan/plan.js").decode("utf-8")
+        checks["entry is independent of Wear Engine"] = "Настройки" in entry and "system.wearengine" not in entry
+        checks["compiled plan controls"] = all(
+            field in code for field in ("Готово", "Пропустить", "Вибрация", "fit3.alerts.v1", "system.wearengine")
         )
-        for path in (js_prefix + "app.bc", js_prefix + "pages/index/index.bc"):
+        checks["both package summaries agree"] = json.loads(hap.read("pack.info"))["summary"]["app"]["version"] == a["version"]
+        for path in (js_prefix + "app.bc", js_prefix + "pages/index/index.bc", js_prefix + "pages/plan/plan.bc"):
             bytecode = hap.read(path)
             checks[path + " JerryScript snapshot"] = (
                 len(bytecode) > 24 and bytecode[:8] == b"JRRY\x31\x00\x00\x00"

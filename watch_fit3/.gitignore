@@ -10,3 +10,4 @@ oh_modules/
 local.properties
 
 dist/
+entry/src/main/js/default/common/distribution.js
