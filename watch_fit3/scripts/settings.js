@@ -1,0 +1,55 @@
+page.onShow();
+check(visible('Звук · выкл.') && visible('Вибрация · вкл.'), 'first session defaults');
+tap('Проверить сигнал');
+advance(200);
+check(motor.join(',') === 'short,short' && !played.length, 'vibration only');
+tap('Звук · выкл.');
+tap('Вибрация · вкл.');
+tap('Проверить сигнал');
+advance(200);
+check(mem['fit3.alerts.v1'] === '10' && motor.length === 2 && played.length === 1, 'independent channels');
+tap('Блокировать касания');
+check(visible('Снять блокировку') && !visible('Проверить сигнал'), 'locked');
+page.onHide();
+page.onShow();
+check(visible('Снять блокировку') && !visible('Назад'), 'lock restored on reopen');
+function swipe(direction) {
+  page.$render().props.onBubbleEvents.swipe({ direction: direction });
+}
+swipe('right');
+check(!routes.length && visible('Снять блокировку'), 'locked swipe stays on the page');
+tap('Снять блокировку');
+advance(4600);
+check(visible('Снять блокировку'), 'unlock timeout');
+tap('Снять блокировку');
+tap('Отмена');
+tap('Снять блокировку');
+swipe('right');
+check(visible('Снять блокировку') && !routes.length, 'swipe cancels unlock confirmation');
+tap('Снять блокировку');
+tap('Подтвердить');
+check(mem['fit3.lock.v1'] === '0' && visible('Звук · вкл.') && visible('Вибрация · выкл.'), 'settings restored');
+swipe('left');
+check(!routes.length, 'left swipe stays in settings');
+swipe('right');
+check(routes[0] === 'pages/index/index', 'right swipe opens home');
+routes = [];
+tap('Назад');
+check(routes[0] === 'pages/index/index', 'back opens home');
+page.onHide();
+
+var original = requireNative, late;
+requireNative = function (name) {
+  if (name === 'system.storage') return { get: function (o) { late = o.success; } };
+  return original(name);
+};
+page.onShow();
+check(visible('Загрузка настроек…') && visible('Назад'), 'progress and exit while storage is waiting');
+advance(2600);
+check(visible('Повторить'), 'storage silence offers retry');
+requireNative = original;
+tap('Повторить');
+late('1');
+check(visible('Звук · вкл.') && !visible('Снять блокировку'), 'stale storage response ignored');
+page.onHide();
+print('PASS ' + checks + ' packaged settings checks');

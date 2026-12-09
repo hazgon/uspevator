@@ -15,7 +15,9 @@ export function encodeAlerts(sound, vib) {
 
 export function keepScreen(on, fail) {
   try {
-    requireNative('system.brightness').setKeepScreenOn({ keepScreenOn: on, fail: fail });
+    var options = { keepScreenOn: on };
+    if (fail) options.fail = fail;
+    requireNative('system.brightness').setKeepScreenOn(options);
   } catch (e) {
     if (on && fail) fail();
   }

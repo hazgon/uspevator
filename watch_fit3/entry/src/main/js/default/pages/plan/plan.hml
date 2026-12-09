@@ -9,17 +9,17 @@
     <input class="quiet" type="button" value="Подтвердить" if="{{ confirm }}" @click="confirmUnlock" />
     <text class="title">{{ title }}</text>
     <div class="active" if="{{ active }}">
-      <div class="row">
+      <div class="row clock-row">
         <text class="clock">Оптимистично</text>
         <text class="clock">С запасом</text>
       </div>
-      <div class="row">
+      <div class="row digit-row">
         <text class="digit">{{ base }}</text>
         <text class="digit">{{ safe }}</text>
       </div>
       <text class="context">Буфер · {{ risk }}</text>
       <div class="track"><div class="green"></div><div class="yellow"></div><div class="red"></div></div>
-      <div class="track"><div style="width: {{ bufferWidth }}px;"></div><div class="point"></div></div>
+      <div class="track"><div class="spacer" style="width: {{ bufferWidth }}px;"></div><div class="point"></div></div>
     </div>
     <text class="meta" @click="estimate">{{ finishText }}</text>
     <text class="meta">{{ promised }}</text>

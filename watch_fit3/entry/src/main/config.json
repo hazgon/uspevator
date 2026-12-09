@@ -4,7 +4,7 @@
     "vendor": "abashkin",
     "version": {
       "code": 0,
-      "name": "0.2.2"
+      "name": "0.2.3"
     }
   },
   "deviceConfig": {},
@@ -33,6 +33,7 @@
       {
         "pages": [
           "pages/index/index",
+          "pages/settings/settings",
           "pages/plan/plan"
         ],
         "name": "default"

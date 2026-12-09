@@ -2,13 +2,9 @@
   width: 100%; height: 100%; flex-direction: column; align-items: center;
   justify-content: center; background-color: #100f14;
 }
-.title { width: 330px; height: 48px; color: #faf6ff; font-size: 32px; text-align: center; }
-.panel { width: 350px; flex-direction: column; align-items: center; }
-.hint { width: 336px; height: 55px; font-size: 20px; color: #ddd4eb; text-align: center; }
-.button, .confirm, .back {
-  width: 322px; height: 51px; margin-top: 6px; border-radius: 16px;
-  background-color: #463654; color: white; font-size: 21px;
+.title { width: 336px; height: 52px; color: #faf6ff; font-size: 32px; text-align: center; }
+.hint { width: 336px; height: 58px; color: #ddd4eb; font-size: 20px; text-align: center; }
+.button {
+  width: 322px; height: 58px; margin-top: 8px; border-radius: 16px;
+  background-color: #463654; color: #ffffff; font-size: 23px;
 }
-.confirm { background-color: #694784; }
-.back { background-color: #29232f; }
-.note { width: 336px; height: 44px; font-size: 18px; color: #ffdfb4; text-align: center; }

@@ -1,0 +1,12 @@
+.screen {
+  width: 100%; height: 100%; flex-direction: column; align-items: center;
+  justify-content: center; background-color: #100f14;
+}
+.title { width: 336px; height: 48px; color: #faf6ff; font-size: 32px; text-align: center; }
+.hint { width: 336px; height: 55px; font-size: 20px; color: #ddd4eb; text-align: center; }
+.button, .back {
+  width: 322px; height: 51px; margin-top: 6px; border-radius: 16px;
+  background-color: #463654; color: #ffffff; font-size: 21px;
+}
+.back { background-color: #29232f; }
+.note { width: 336px; height: 44px; font-size: 18px; color: #ffdfb4; text-align: center; }

@@ -1,0 +1,13 @@
+<div class="screen" @swipe="swipe">
+  <text class="title">Настройки</text>
+  <text class="hint">{{ hint }}</text>
+  <input class="button" type="button" value="{{ soundText }}" if="{{ editing }}" @click="sound" />
+  <input class="button" type="button" value="{{ vibText }}" if="{{ editing }}" @click="vibration" />
+  <input class="button" type="button" value="Проверить сигнал" if="{{ editing }}" @click="test" />
+  <input class="button" type="button" value="Блокировать касания" if="{{ editing }}" @click="lock" />
+  <input class="button" type="button" value="Снять блокировку" if="{{ locked }}" @click="unlock" />
+  <input class="button" type="button" value="Подтвердить" if="{{ confirming }}" @click="confirm" />
+  <input class="button" type="button" value="Повторить" if="{{ retry }}" @click="reload" />
+  <input class="back" type="button" value="{{ backLabel }}" if="{{ !locked }}" @click="back" />
+  <text class="note">{{ note }}</text>
+</div>

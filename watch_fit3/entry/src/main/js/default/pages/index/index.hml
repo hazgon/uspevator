@@ -1,25 +1,5 @@
 <div class="screen">
   <text class="title">Успеватор</text>
-  <div class="panel" if="{{ home }}">
-    <text class="hint">{{ status }}</text>
-    <input class="button" type="button" value="Настройки" @click="settings" />
-  </div>
-  <div class="panel" if="{{ editing }}">
-    <text class="hint">Сигналы на часах</text>
-    <input class="button" type="button" value="{{ soundText }}" @click="sound" />
-    <input class="button" type="button" value="{{ vibText }}" @click="vibration" />
-    <input class="button" type="button" value="Проверить сигнал" @click="test" />
-    <input class="button" type="button" value="Блокировать касания" @click="lock" />
-    <input class="back" type="button" value="Назад" @click="back" />
-  </div>
-  <div class="panel" if="{{ locked }}">
-    <text class="hint">Касания заблокированы</text>
-    <input class="button" type="button" value="Снять блокировку" @click="unlock" />
-  </div>
-  <div class="panel" if="{{ confirming }}">
-    <input class="confirm" type="button" value="Подтвердить" @click="confirm" />
-    <text class="hint">Снять блокировку касаний?</text>
-    <input class="back" type="button" value="Отмена" @click="cancel" />
-  </div>
-  <text class="note">{{ note }}</text>
+  <text class="hint">{{ status }}</text>
+  <input class="button" type="button" value="Настройки" @click="settings" />
 </div>

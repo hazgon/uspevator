@@ -42,14 +42,15 @@ with zipfile.ZipFile(app_path) as outer:
             "Lite Wearable": m["deviceType"] == ["liteWearable"],
             "compatible API": a["apiVersion"]["compatible"] == 8,
             "target API": a["apiVersion"]["target"] == 8,
-            "version": a["version"] == {"code": 0, "name": "0.2.2"},
+            "version": a["version"] == {"code": 0, "name": "0.2.3"},
             "empty deviceConfig": config["deviceConfig"] == {},
             "Lite installer vibration permission": vibration.get("reason") == "$string:vibration_reason"
                 and vibration.get("reasonId", 0) > 0
                 and vibration.get("usedScene") == {"ability": [ability["name"]], "when": "inuse"},
             "Android signing identity": m["metaData"]["customizeData"][0]["value"] == "ru.uspevator.app:F914F8E195A980FF7E97C33EE195860F7482C9F03F4BCEC81F8BA90381AC8E02",
             "three signal recordings": all(any(path.endswith("/"+tone+".mp3") for path in names) for tone in ("pulse","warning","continuous")),
-            "launch and plan pages": m["js"][0]["pages"] == ["pages/index/index", "pages/plan/plan"],
+            "launch, settings and plan pages": m["js"][0]["pages"] ==
+                ["pages/index/index", "pages/settings/settings", "pages/plan/plan"],
             "visible entry ability": len(m["abilities"]) == 1
                 and ability["visible"] is True
                 and m["mainAbility"] == ability["name"] == m["js"][0]["name"] == "default",
@@ -65,12 +66,14 @@ with zipfile.ZipFile(app_path) as outer:
         }
         entry = hap.read(js_prefix + "pages/index/index.js").decode("utf-8")
         code = hap.read(js_prefix + "pages/plan/plan.js").decode("utf-8")
-        checks["entry is independent of Wear Engine"] = "Настройки" in entry and "system.wearengine" not in entry
+        checks["lightweight entry"] = "Настройки" in entry and all(
+            name not in entry for name in ("system.wearengine", "system.storage", "system.audio", "system.vibrator")
+        )
         checks["compiled plan controls"] = all(
             field in code for field in ("Готово", "Пропустить", "Вибрация", "fit3.alerts.v1", "system.wearengine")
         )
         checks["both package summaries agree"] = json.loads(hap.read("pack.info"))["summary"]["app"]["version"] == a["version"]
-        for path in (js_prefix + "app.bc", js_prefix + "pages/index/index.bc", js_prefix + "pages/plan/plan.bc"):
+        for path in [js_prefix + "app.bc"] + [js_prefix + page + ".bc" for page in manifest["pages"]]:
             bytecode = hap.read(path)
             checks[path + " JerryScript snapshot"] = (
                 len(bytecode) > 24 and bytecode[:8] == b"JRRY\x31\x00\x00\x00"
