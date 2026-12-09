@@ -42,7 +42,7 @@ with zipfile.ZipFile(app_path) as outer:
             "Lite Wearable": m["deviceType"] == ["liteWearable"],
             "compatible API": a["apiVersion"]["compatible"] == 8,
             "target API": a["apiVersion"]["target"] == 8,
-            "version": a["version"] == {"code": 0, "name": "0.2.3"},
+            "version": a["version"] == {"code": 0, "name": "0.2.4"},
             "empty deviceConfig": config["deviceConfig"] == {},
             "Lite installer vibration permission": vibration.get("reason") == "$string:vibration_reason"
                 and vibration.get("reasonId", 0) > 0

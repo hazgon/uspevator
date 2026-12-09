@@ -11,7 +11,7 @@ else
   platform="$base/sdk/android-35/android.jar"
 fi
 work="$base/out"
-signing="$base/signing"
+signing="${USPEVATOR_SIGNING_DIR:-$base/signing}"
 mkdir -p "$work"/{gen,classes,dex} "$base/app/assets"
 find "$work/classes" -name '*.class' -delete
 python3 build_uspevator/build.py

@@ -4,7 +4,6 @@ import android.app.*;
 import android.content.*;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
 import android.util.Log;
 
 import com.huawei.wearengine.HiWear;
@@ -13,9 +12,7 @@ import com.huawei.wearengine.p2p.*;
 
 import org.json.*;
 
-import java.nio.charset.StandardCharsets;
-
-final class WatchLink implements SharedPreferences.OnSharedPreferenceChangeListener {
+final class WatchLink implements SharedPreferences.OnSharedPreferenceChangeListener, WatchSession.Events, AssistantChannel.Listener {
     static final String ENABLED = "fit3_enabled",
             DEVICE = "fit3_device",
             STATUS = "fit3_status";
@@ -31,11 +28,12 @@ final class WatchLink implements SharedPreferences.OnSharedPreferenceChangeListe
     private P2pClient client;
     private Device device;
     private Receiver receiver;
-    private String session = "";
-    private long sequence, lastHello;
+    private AssistantChannel assistant;
+    static final String LOCAL = "fit3_use_assistant";
+    private final WatchSession session;
     private int generation;
     private final Runnable reconnect = this::connect;
-    private final Runnable statusPush = () -> sendState("", "");
+    private final Runnable statusPush = this::sendCurrent;
 
     static void takeForm(MainActivity activity) {
         SharedPreferences p = PlanStore.preferences(activity);
@@ -50,22 +48,26 @@ final class WatchLink implements SharedPreferences.OnSharedPreferenceChangeListe
 
     WatchLink(Context context) {
         this.context = context;
+        session = new WatchSession(context, this);
         prefs = PlanStore.preferences(context);
         prefs.registerOnSharedPreferenceChangeListener(this);
     }
 
-    static boolean available() {
-        return !WearBuild.PEER_KEY.isEmpty();
+    static boolean available(Context context) {
+        return !WearBuild.PEER_KEY.isEmpty() || ru.uspevator.fit3.BridgeContract.installed(context);
     }
 
     static boolean enabled(Context context) {
-        return available() && PlanStore.preferences(context).getBoolean(ENABLED, false);
+        return PlanStore.preferences(context).getBoolean(ENABLED, false);
     }
 
     void reconcile() {
         if (started || !enabled(context)) return;
         started = true;
-        connect();
+        if (prefs.getBoolean(LOCAL, WearBuild.PEER_KEY.isEmpty())) {
+            assistant = new AssistantChannel(context, this);
+            assistant.connect();
+        } else connect();
     }
 
     private Notification notification(String title, PendingIntent open) {
@@ -101,7 +103,7 @@ final class WatchLink implements SharedPreferences.OnSharedPreferenceChangeListe
         device = null;
         client = null;
         receiver = null;
-        session = "";
+        session.disconnect();
     }
 
     private void connect() {
@@ -161,7 +163,7 @@ final class WatchLink implements SharedPreferences.OnSharedPreferenceChangeListe
                         if (bytes != null && bytes.length <= WatchProtocol.LIMIT)
                             ui.post(
                                     () -> {
-                                        if (g == generation && !closed) receive(bytes);
+                                        if (g == generation && !closed) receivePacket(bytes);
                                     });
                     };
             client.registerReceiver(d, receiver)
@@ -182,76 +184,58 @@ final class WatchLink implements SharedPreferences.OnSharedPreferenceChangeListe
         }
     }
 
-    private void receive(byte[] data) {
+    @Override public void onWatchContact() {
+        if (assistant != null) {
+            status("На связи · Watch Fit 3");
+            return;
+        }
+        ui.removeCallbacks(reconnect);
+        ui.postDelayed(reconnect, 90000);
+        status("На связи · " + device.getName());
+    }
+
+    @Override public void onPlanChanged() {
+        PlanWidget.updateAll(context);
+        TimerService.reconcile(context, true);
+    }
+
+    @Override public void openPhoneForm(String action, String token) {
+        Notification n = notification("Откройте приложение, чтобы продолжить",
+                PlanWidget.open(context, FORM_ID, action, token));
+        if (PlanNotification.permissionGranted(context))
+            context.getSystemService(NotificationManager.class).notify(FORM_ID, n);
+        prefs.edit().putString(FORM, action).putString(FORM_TOKEN, token).apply();
+    }
+
+    @Override public void bridgeStatus(String text, boolean reset) {
+        if (reset) session.disconnect();
+        status(text);
+    }
+
+    @Override public void receivePacket(byte[] data) {
         try {
-            JSONObject in = new JSONObject(new String(data, StandardCharsets.UTF_8));
-            String kind = in.optString("type"),
-                    sid = in.optString("session"),
-                    id = in.optString("id");
-            if (in.optInt("v") != 1 || !WatchProtocol.id(sid)) return;
-            if ("get".equals(kind)) {
-                session = sid;
-                lastHello = SystemClock.elapsedRealtime();
-                ui.removeCallbacks(reconnect);
-                ui.postDelayed(reconnect, 90000);
-                status("На связи · " + device.getName());
-                sendState(
-                        id,
-                        WatchProtocol.id(id)
-                                ? (PlanStore.watchReceipt(context, id) ? "ok" : "unknown")
-                                : "");
-                return;
-            }
-            if (!"cmd".equals(kind)
-                    || !WatchProtocol.id(id)
-                    || !sid.equals(session)
-                    || SystemClock.elapsedRealtime() - lastHello > 25000) return;
-            String action = in.optString("action"), token = in.optString("token");
-            String result;
-            synchronized (PlanStore.class) {
-                if ("add".equals(action)
-                        || "choose-template".equals(action)
-                        || "new-plan".equals(action)
-                        || "remaining".equals(action)) {
-                    PlanState p = PlanStore.readPlan(context);
-                    if (in.getLong("rev") != prefs.getLong(PlanStore.REVISION, 0)
-                            || !(p == null ? "" : p.token).equals(token)) result = "stale";
-                    else if (!WatchProtocol.formAllowed(
-                            action,
-                            p == null
-                                    ? new PlanState.Snapshot()
-                                    : p.snapshot(System.currentTimeMillis())))
-                        result = "unavailable";
-                    else {
-                        Notification n =
-                                notification(
-                                        "Откройте приложение, чтобы продолжить",
-                                        PlanWidget.open(context, FORM_ID, action, token));
-                        if (PlanNotification.permissionGranted(context))
-                            context.getSystemService(NotificationManager.class).notify(FORM_ID, n);
-                        prefs.edit().putString(FORM, action).putString(FORM_TOKEN, token).apply();
-                        result = "phone";
-                    }
-                } else result = PlanStore.fromWatch(context, in.getLong("rev"), token, action, id);
-            }
-            if ("ok".equals(result)) {
-                PlanWidget.updateAll(context);
-                TimerService.reconcile(context, true);
-            }
-            sendState(id, result);
+            send(session.receive(data));
         } catch (JSONException | RuntimeException e) {
             Log.w("UspevatorFit", "Invalid watch command", e);
         }
     }
 
-    private void sendState(String ack, String result) {
-        if (client == null
-                || device == null
-                || session.isEmpty()
-                || SystemClock.elapsedRealtime() - lastHello > 25000) return;
+    private void sendCurrent() {
         try {
-            sequence = Math.max(sequence + 1, SystemClock.elapsedRealtime());
-            byte[] data = WatchProtocol.snapshot(context, session, sequence, ack, result);
+            send(session.current());
+        } catch (JSONException e) {
+            Log.w("UspevatorFit", "Could not read the plan for the watch", e);
+        }
+    }
+
+    private void send(byte[] data) {
+        if (data == null) return;
+        if (assistant != null) {
+            assistant.send(data);
+            return;
+        }
+        if (client == null || device == null) return;
+        try {
             int g = generation;
             client.send(
                             device,
@@ -272,13 +256,13 @@ final class WatchLink implements SharedPreferences.OnSharedPreferenceChangeListe
                             e -> {
                                 if (g == generation) status("Часы не получили ответ");
                             });
-        } catch (JSONException | RuntimeException e) {
+        } catch (RuntimeException e) {
             status("Часы не получили ответ");
         }
     }
 
     public void onSharedPreferenceChanged(SharedPreferences p, String key) {
-        if (DEVICE.equals(key) && started && !closed) {
+        if (DEVICE.equals(key) && started && !closed && assistant == null) {
             ui.post(() -> { if (!closed) connect(); });
         } else if (PlanStore.PLAN_KEY.equals(key)) {
             ui.removeCallbacks(statusPush);
@@ -288,6 +272,7 @@ final class WatchLink implements SharedPreferences.OnSharedPreferenceChangeListe
 
     void close() {
         closed = true;
+        if (assistant != null) assistant.close();
         generation++;
         detach();
         ui.removeCallbacksAndMessages(null);

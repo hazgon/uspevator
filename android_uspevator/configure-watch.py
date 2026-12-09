@@ -6,10 +6,15 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 
+# Retain compatibility with build scripts for the earlier watch project.
+if sys.argv[1] == "--watch":
+    Path(sys.argv[2]).write_text("export const phoneLink = true;\n")
+    sys.exit(0)
+
 app_id = os.environ.get("HUAWEI_WEAR_APP_ID", "")
 peer = os.environ.get("HUAWEI_WEAR_PUBLIC_KEY", "")
 if bool(app_id) != bool(peer):
-    sys.exit("A connected build requires both the registered Huawei App ID and the watch signer's public EC point.")
+    sys.exit("The optional Huawei Health transport requires both its registered App ID and the watch signer's public EC point.")
 if app_id:
     if not re.fullmatch(r"[0-9]{1,20}", app_id):
         sys.exit("Invalid Huawei App ID")
@@ -23,10 +28,6 @@ if app_id:
     if len(point) != 65 or point[0] != 4 or max(x, y) >= prime or (y*y - x*x*x + 3*x - b) % prime:
         sys.exit("Watch public key must be an uncompressed point on P-256")
     peer = base64.b64encode(point).decode("ascii")
-
-if sys.argv[1] == "--watch":
-    Path(sys.argv[2]).write_text(f"export const phoneLink = {str(bool(app_id)).lower()};\n")
-    sys.exit(0)
 
 source = Path(__file__).resolve().parent
 out = Path(sys.argv[1])

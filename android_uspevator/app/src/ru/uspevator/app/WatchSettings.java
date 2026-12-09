@@ -13,10 +13,11 @@ import com.huawei.wearengine.HiWear;
 import com.huawei.wearengine.auth.AuthCallback;
 import com.huawei.wearengine.auth.Permission;
 import com.huawei.wearengine.device.Device;
+import ru.uspevator.fit3.BridgeContract;
 
 import java.util.ArrayList;
 
-/** Only shown for a distribution configured by its publisher for live watch control. */
+/** The installer already knows the paired Fit 3 and the watch app's signing identity. */
 public final class WatchSettings extends Activity
         implements SharedPreferences.OnSharedPreferenceChangeListener {
     private SharedPreferences prefs;
@@ -26,7 +27,7 @@ public final class WatchSettings extends Activity
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
-        if (!WatchLink.available()) { finish(); return; }
+        if (!WatchLink.available(this)) { finish(); return; }
         setTitle("Управление с часов");
         prefs = PlanStore.preferences(this);
         LinearLayout layout = new LinearLayout(this);
@@ -46,12 +47,21 @@ public final class WatchSettings extends Activity
         layout.addView(toggle);
         toggle.setOnClickListener(v -> {
             if (WatchLink.enabled(this)) setEnabled(false, null);
-            else authorize();
+            else if (BridgeContract.findHelper(this) != null) {
+                prefs.edit().putBoolean(WatchLink.LOCAL, true).apply();
+                setEnabled(true, null);
+            } else if (!WearBuild.PEER_KEY.isEmpty()) {
+                prefs.edit().putBoolean(WatchLink.LOCAL, false).apply();
+                authorize();
+            } else feedback("Сначала установите обновление Watch Assistant для Успеватора.");
         });
         prefs.registerOnSharedPreferenceChangeListener(this);
         render();
-        if (WatchLink.enabled(this) && prefs.getString(WatchLink.STATUS, "").equals(WatchLink.AMBIGUOUS)) discover();
+        if (WatchLink.enabled(this) && !prefs.getBoolean(WatchLink.LOCAL, WearBuild.PEER_KEY.isEmpty())
+                && prefs.getString(WatchLink.STATUS, "").equals(WatchLink.AMBIGUOUS)) discover();
     }
+
+    @Override public void onResume() { super.onResume(); if (prefs != null) render(); }
 
     private boolean active() { return !isFinishing() && !isDestroyed(); }
 
@@ -59,9 +69,12 @@ public final class WatchSettings extends Activity
         if (!active()) return;
         boolean on = WatchLink.enabled(this);
         toggle.setText(on ? "Отключить" : "Подключить");
-        toggle.setEnabled(!busy);
+        toggle.setEnabled(!busy && (on || !WearBuild.PEER_KEY.isEmpty() || BridgeContract.findHelper(this) != null));
         status.setText(on ? prefs.getString(WatchLink.STATUS, "Ждём ответа часов")
-                : "Подключите свои Watch Fit 3 в Huawei Health и откройте на часах Успеватор.");
+                : (BridgeContract.findHelper(this) != null
+                    ? "Откройте Успеватор на часах и нажмите «Подключить»."
+                    : WearBuild.PEER_KEY.isEmpty() ? "Для связи нужен Watch Assistant с поддержкой Успеватора."
+                    : "Подключите часы в Huawei Health и откройте на них Успеватор."));
     }
 
     private void feedback(String message) {

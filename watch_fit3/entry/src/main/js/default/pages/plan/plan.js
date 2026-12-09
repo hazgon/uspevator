@@ -161,7 +161,7 @@ function connect() {
       function () {
         if (generation === enrol) {
           registered = false;
-          notice('Нет связи с Huawei Health');
+          notice('Ожидание телефона');
         }
       }
     );
@@ -176,6 +176,15 @@ function accept(raw) {
   try {
     v = JSON.parse(raw);
   } catch (e) {
+    return;
+  }
+  if (!v || typeof v !== 'object') return;
+  if (v.type === 'pair' && v.v === 1 && v.session === sid &&
+      typeof v.challenge === 'string' && v.challenge.length === 32) {
+    for (var c = 0; c < 32; c++) {
+      if ('0123456789abcdef'.indexOf(v.challenge.charAt(c)) < 0) return;
+    }
+    tx({ type: 'pairAck', challenge: v.challenge });
     return;
   }
   if (

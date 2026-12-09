@@ -9,10 +9,9 @@ check(routes.length === 1, 'startup cannot replace the requested settings page')
 page.onHide();
 routes = [];
 page.onShow();
-var connected = initialStatus.indexOf('Подключение') === 0;
-check(page.status === initialStatus, 'returning home restores the edition status');
+check(page.status === initialStatus, 'returning home restores the connection status');
 advance(300);
-check(connected ? routes[0] === 'pages/plan/plan' : !routes.length, 'edition startup route');
+check(routes[0] === 'pages/plan/plan', 'normal launch opens the live plan without build-time credentials');
 check(nativeCalls.indexOf('system.storage') < 0 && nativeCalls.indexOf('system.wearengine') < 0,
   'home never loads storage or messaging');
 denyNatives = true;
